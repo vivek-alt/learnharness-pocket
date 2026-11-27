@@ -2,7 +2,7 @@
 
 Compose Multiplatform port of [amosblomqvist/learnharness](https://github.com/amosblomqvist/learnharness).
 
-Full plan: [`../ANDROID_PORT_PLAN.md`](../ANDROID_PORT_PLAN.md).
+Full plan: [`ANDROID_PORT_PLAN.md`](ANDROID_PORT_PLAN.md).
 
 ## Status
 
@@ -139,3 +139,11 @@ plan and `RECONCILIATION.md`.
 
 The prompt-asset loader decision (Android `assets/` vs classpath) is still open —
 see plan §8.
+
+## License
+
+[AGPL-3.0](LICENSE) — same license as the upstream
+[amosblomqvist/learnharness](https://github.com/amosblomqvist/learnharness)
+project this port is derived from. This is a derivative work of that
+AGPL-3.0 codebase; the full source of this port is published here to satisfy
+the license's source-offer requirement.
