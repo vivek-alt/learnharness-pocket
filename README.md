@@ -106,9 +106,9 @@ Releases are built and signed automatically by the `Release` workflow
    ```bash
    git tag v0.1.0 && git push origin v0.1.0
    ```
-3. The workflow builds a **signed** `composeApp-release.apk` (for sideloading)
-   and `composeApp-release.aab` (for Play Store) and attaches both to a GitHub
-   Release with auto-generated notes.
+3. The workflow builds a **signed** `LearnHarnessCompact-<version>.apk`
+   (for sideloading) and `LearnHarnessCompact-<version>.aab` (for Play Store)
+   and attaches both to a GitHub Release with auto-generated notes.
 
 Signing uses a release keystore that is **never committed**. Four repository
 secrets must be set (repo → Settings → Secrets and variables → Actions):

@@ -53,10 +53,17 @@ jobs:
           chmod +x gradlew
           ./gradlew :composeApp:assembleRelease :composeApp:bundleRelease
 
+      - name: Rename artifacts
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          cp composeApp/build/outputs/apk/release/composeApp-release.apk "LearnHarnessCompact-${VERSION}.apk"
+          cp composeApp/build/outputs/bundle/release/composeApp-release.aab "LearnHarnessCompact-${VERSION}.aab"
+          ls -la LearnHarnessCompact-*
+
       - name: Create release and upload artifacts
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            composeApp/build/outputs/apk/release/composeApp-release.apk
-            composeApp/build/outputs/bundle/release/composeApp-release.aab
+            LearnHarnessCompact-*.apk
+            LearnHarnessCompact-*.aab
           generate_release_notes: true
