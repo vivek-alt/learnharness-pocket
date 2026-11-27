@@ -1,0 +1,126 @@
+# LearnHarness — Android (native)
+
+Compose Multiplatform port of [amosblomqvist/learnharness](https://github.com/amosblomqvist/learnharness).
+
+Full plan: [`../ANDROID_PORT_PLAN.md`](../ANDROID_PORT_PLAN.md).
+
+## Status
+
+`src/core/` (the pure domain layer) is fully ported. See
+[`RECONCILIATION.md`](RECONCILIATION.md) for the known-deviation punch list.
+
+| Area | State |
+|---|---|
+| Reference repo analysis | ✅ done (see plan §2) |
+| Prompt assets + composition | ✅ ported + unit tests |
+| Gradle scaffold (KMP + CMP) | ✅ `core` + `composeApp` modules |
+| `src/core/contracts/*` | ✅ `ai.learnharness.core.contracts` |
+| `src/core/{native-messages,input-events}` | ✅ `msg` + `input` |
+| `src/core/{question-core,pending,tool-parts,citations}` | ✅ |
+| `src/core/{compaction,view,phases}` | ✅ |
+| `src/core/{graph,coverage,session-clusters}` | ✅ + pure SHA-256 |
+| `src/core/{layout,layout-settle}` | ✅ |
+| `src/core/{settings,settings-resolution}` | ✅ |
+| `src/core/{themes,render-settings}` | ✅ |
+| `src/core/{side-chat,prices,cost-summary,context-usage}` | ✅ |
+| `src/core/{graph-deletion,fuzzy,argument-heal,value-debris,immutable-data}` | ✅ |
+| `src/core/session-markdown + content-reader + math-delims` | ✅ (display-recovery seams noted) |
+| Plugin contracts (`plugin-*.ts`) | ⏳ deferred (P3) — stubbed `plugins/PluginStubs.kt` |
+| `src/core/ports.ts` (storage interfaces) | ✅ `ports` |
+| **`src/agent/loop` (Kotlin agent loop)** | ✅ `PiAgent` + types |
+| `src/agent/{tool-execute,heal,send-to-user,narration-guard,probe}` | ✅ `agent.tools` |
+| `src/agent/{teacher-agent,tools.ts}` (construction + registry) | ✅ `agent/TeacherAgent.kt`, `agent/tools/Tools.kt` |
+| `src/agent/tools/*` leaf tools | ✅ plan/jobs/practice/graph/show-image/web/pdf/file tools |
+| **`src/agent/providers` (Phase 3)** | ✅ OpenAI-compatible + Gemini + `StreamingHttp` seam |
+| `src/agent/subagents` (extraction/research/demo/visual/pdf workers) | ✅ |
+| `src/server/**` orchestration (turn lifecycle, jobs delivery, catalogs) | ✅ `core/service` |
+| Room persistence (`:data`) | ✅ adapters written (Gradle-only build) |
+| App-facing service | ✅ `TurnHarnessService` + `HarnessRuntime`; Android `MainActivity` wires `AndroidPlatform` → `configuredEngineFactory` → `createRuntime` |
+| Provider setup | ✅ `ProviderConnection` / `ProviderModel` / `openAiCompatibleConnection` / `geminiConnection` → `EngineFactory`; `configuredEngineFactory` follows user URL/key/model edits live |
+| User-configured endpoint | ✅ URL in settings + key in `AuthStore` (`CUSTOM_OPENAI_API_KEY`), keyless mode, no baked presets |
+| Room persistence bridge | ✅ `LearnHarnessStores.createRuntime(engineFactory, scope)` (Gradle-only build) |
+| Compose UI | 🟡 session list + rename/delete + streaming chat + composer + provider setup + settings + question dock + practice dock + plan dialog + graph canvas (pan/zoom) + **spaced-repetition review queue** |
+| Phase 10 platform integrations (batch A) | ✅ notification channel + backgrounded turn-complete notification (POST_NOTIFICATIONS runtime request); ✅ biometric app lock (platform BiometricPrompt + Keystore-backed auth-required key, settings switch, fails open without hardware); ✅ dictation (`SpeechRecognizer`) + read-aloud (`TextToSpeech`) in the chat composer/messages |
+| Ported core test suites | ✅ **969 cases green** across 89 classes (Gradle `:core:jvmTest`, 0 failures) — full `commonTest` suite: core domain, graph, plan, question, practice, compaction, citations, export, themes, render, costs, settings, services, providers, tools, keys, search/web, call-ids, FSRS + review controller |
+
+## Decisions (locked)
+
+- Package / applicationId: **`ai.learnharness`**
+- Minimum API: **26**
+- UI: **Compose Multiplatform**
+- Providers (v1): OpenAI-compatible, `opencode-go`, Google Gemini
+- Provider configuration: **user input** — base URL in settings, API key in the Keystore-backed `AuthStore`; no baked-in preset URLs or keys (`opencode-go` is entered as an OpenAI-compatible endpoint)
+- Spaced repetition: **FSRS**
+- Distribution: F-Droid + Play Store
+
+## Toolchain
+
+This repo has no committed Gradle wrapper JAR (it is binary). Open the
+`android/` folder in **Android Studio** (which bundles a JDK + the Android
+SDK) — it will import the Gradle project and download the dependencies.
+Versions are pinned in `gradle/libs.versions.toml` (Kotlin 2.1.0,
+Compose Multiplatform 1.7.3, AGP 8.7.3, Gradle 8.11.1).
+
+To generate the wrapper yourself (if you prefer CLI builds):
+
+```bash
+cd android
+gradle wrapper --gradle-version 8.11.1
+```
+
+## Modules
+
+```
+android/
+├── core/          pure Kotlin (no Android imports) — domain logic + prompts
+├── data/          Room/Keystore/JSON adapters (Android + JVM)
+└── composeApp/    Compose Multiplatform app shell
+```
+
+## Run
+
+```bash
+cd android
+./gradlew :core:jvmTest                 # 969 tests, 0 failures
+./gradlew :composeApp:assembleDebug     # builds the debug APK
+```
+
+Verified with Gradle 8.11.1, JDK 21 and Android SDK 35:
+`:core:jvmTest` → **969 tests / 89 classes, 0 failures**;
+`:composeApp:assembleDebug` → **BUILD SUCCESSFUL**, APK at
+`composeApp/build/outputs/apk/debug/composeApp-debug.apk` (~19.4 MB).
+
+Or run the `composeApp` configuration from Android Studio on an API 26+ device/emulator.
+
+## Prompt composition (ported)
+
+The ported loader reproduces the reference's exact rules (see
+`core/src/commonMain/kotlin/ai/learnharness/core/agent/prompts/Prompts.kt`):
+
+- **Prober**: `system-prompt.md` → sorted `prober/*` → sorted `shared/*`
+- **Teacher**: `system-prompt.md` → sorted `teacher/*` → sorted `shared/*`
+- **Practice**: sorted `practice/*` → curated shared appendix (no base)
+- **Side**: `side-chat/00-base.md` → shared voice/accuracy/formatting → `side-chat/90-style.md`
+
+Fragments match `^\d+-[\w.-]+\.md$`, sort lexicographically, are trimmed,
+empty ones dropped, joined with `\n\n---\n\n`.
+
+## Next steps
+
+1. Compose UI screens (plan Phase 9): plan view, graph canvas, question docks,
+   practice dock, full settings.
+2. Platform integrations (Phase 10): remaining pieces are WorkManager-backed
+   background jobs, SAF/share-sheet import, and camera→OCR. Speech/TTS,
+   notifications, and the biometric lock landed in batch A.
+
+The pure `commonTest` port is complete (**969 cases, 89 classes**, including
+the Lacan call-id uniquifier, `sessionCoverage`, thinking blocks, the
+side-chat/provider usage seams, and the FSRS-6 scheduler + review controller). The
+`chat-flow` scripted lesson groups and `question-core` schema pins remain
+blocked on the provider tool-schema band (`AgentTool.parameters`); the pre-turn
+gates and in-process practice/teach flows are ported. The Android app builds
+with `:composeApp:assembleDebug`; remaining UI/platform work is tracked in the
+plan and `RECONCILIATION.md`.
+
+The prompt-asset loader decision (Android `assets/` vs classpath) is still open —
+see plan §8.

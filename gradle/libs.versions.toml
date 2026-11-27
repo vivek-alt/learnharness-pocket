@@ -1,0 +1,59 @@
+[versions]
+agp = "8.7.3"
+kotlin = "2.1.0"
+composeMultiplatform = "1.7.3"
+androidx-activityCompose = "1.9.3"
+androidx-core = "1.15.0"
+androidx-lifecycle = "2.8.7"
+kotlinx-coroutines = "1.9.0"
+kotlinx-serialization = "1.7.3"
+
+# Phase 10 batch B: background maintenance + on-device OCR/PDF import.
+# WorkManager 2.10.x is the last line that targets compileSdk 35.
+androidx-work = "2.10.5"
+mlkit-textRecognition = "16.0.1"
+pdfbox-android = "2.0.27.0"
+
+# Persistence. KSP version MUST match the Kotlin version (2.1.0).
+room = "2.7.2"
+ksp = "2.1.0-1.0.29"
+androidx-sqlite = "2.5.0"
+# Stable 1.1.0 (2025); EncryptedSharedPreferences/MasterKey API used here.
+androidx-securityCrypto = "1.1.0"
+
+# Android configuration
+compileSdk = "35"
+minSdk = "26"
+targetSdk = "35"
+
+[libraries]
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activityCompose" }
+androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidx-core" }
+# ProcessLifecycleOwner: detects "app is backgrounded" for completion
+# notifications without each screen tracking its own lifecycle.
+androidx-lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", version.ref = "androidx-lifecycle" }
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
+kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "kotlinx-coroutines" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
+androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
+# Kept for completeness; Room 2.7 merged the KTX extensions into runtime.
+androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
+androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "androidx-sqlite" }
+androidx-security-crypto = { module = "androidx.security:security-crypto", version.ref = "androidx-securityCrypto" }
+androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "androidx-work" }
+# Bundled-model Latin OCR: no Play Services download, works offline.
+mlkit-text-recognition = { module = "com.google.mlkit:text-recognition", version.ref = "mlkit-textRecognition" }
+# PDF text extraction for notes import / shared PDFs (the `Pdfs` seam).
+pdfbox-android = { module = "com.tom-roush:pdfbox-android", version.ref = "pdfbox-android" }
+
+[plugins]
+androidApplication = { id = "com.android.application", version.ref = "agp" }
+androidLibrary = { id = "com.android.library", version.ref = "agp" }
+kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+kotlinAndroid = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+composeMultiplatform = { id = "org.jetbrains.compose", version.ref = "composeMultiplatform" }
+composeCompiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlinSerialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+room = { id = "androidx.room", version.ref = "room" }

@@ -1,0 +1,143 @@
+package ai.learnharness.core.platform
+
+import ai.learnharness.core.agent.prompts.PromptAssets
+import ai.learnharness.core.agent.prompts.PromptSegment
+import ai.learnharness.core.agent.tools.FileSystem
+import ai.learnharness.core.agent.tools.Files
+import ai.learnharness.core.agent.tools.FsEntry
+import ai.learnharness.core.agent.tools.FsStat
+import ai.learnharness.core.net.Net
+import ai.learnharness.core.net.StreamingHttpClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.file.Path
+import java.nio.file.Paths
+import java.nio.file.Files as NioFiles
+
+/**
+ * Platform wiring for the JVM/Android targets: the bundled prompt assets, a
+ * java.nio `FileSystem`, and an `HttpURLConnection` SSE client. Call
+ * [install] once at startup (before any agent runs).
+ */
+object CorePlatform {
+    fun install() {
+        PromptAssets.segments = PromptLoader.load()
+        Files.install(JavaFileSystem())
+        Net.install(UrlConnectionStreamingHttp())
+    }
+}
+
+/** Reads the shipped `resources/prompts` assets into PromptSegments. The asset set
+ * is fixed, so the paths are enumerated (reliable over jar-walking). */
+object PromptLoader {
+    private val SEGMENT_PATHS = listOf(
+        "system-prompt.md",
+        "prober/10-probe-doctrine.md",
+        "teacher/05-method.md",
+        "teacher/10-planning.md",
+        "teacher/20-teaching.md",
+        "teacher/28-predictions.md",
+        "teacher/30-question-principles.md",
+        "teacher/40-jobs.md",
+        "teacher/50-demos.md",
+        "teacher/55-images.md",
+        "practice/00-base.md",
+        "practice/10-doctrine.md",
+        "shared/10-voice.md",
+        "shared/15-accuracy.md",
+        "shared/16-mental-model.md",
+        "shared/20-question-tools.md",
+        "shared/25-confidence.md",
+        "shared/30-learner-files.md",
+        "shared/35-side-conversations.md",
+        "shared/40-formatting.md",
+        "side-chat/00-base.md",
+        "side-chat/90-style.md",
+    )
+
+    fun load(): List<PromptSegment> = SEGMENT_PATHS.mapNotNull { path ->
+        val text = read("prompts/$path") ?: return@mapNotNull null
+        val shared = path == "system-prompt.md" || path.startsWith("shared/")
+        PromptSegment(path = path, text = text, shared = shared)
+    }
+
+    private fun read(resource: String): String? =
+        PromptLoader::class.java.classLoader
+            ?.getResourceAsStream(resource)
+            ?.bufferedReader(Charsets.UTF_8)
+            ?.use { it.readText() }
+}
+
+/** A java.nio implementation of the core FileSystem seam. */
+class JavaFileSystem : FileSystem {
+    override suspend fun readText(path: String): String =
+        withContext(Dispatchers.IO) { NioFiles.readString(Paths.get(path)) }
+
+    override suspend fun readBytes(path: String): ByteArray =
+        withContext(Dispatchers.IO) { NioFiles.readAllBytes(Paths.get(path)) }
+
+    override suspend fun exists(path: String): Boolean =
+        withContext(Dispatchers.IO) { NioFiles.exists(Paths.get(path)) }
+
+    override suspend fun isDirectory(path: String): Boolean =
+        withContext(Dispatchers.IO) { NioFiles.isDirectory(Paths.get(path)) }
+
+    override suspend fun list(path: String): List<FsEntry> = withContext(Dispatchers.IO) {
+        val dir = Paths.get(path)
+        NioFiles.list(dir).use { stream ->
+            stream.map { child: Path ->
+                FsEntry(
+                    name = child.fileName.toString(),
+                    path = child.toString(),
+                    isDirectory = NioFiles.isDirectory(child),
+                )
+            }.toList()
+        }
+    }
+
+    override suspend fun stat(path: String): FsStat? = withContext(Dispatchers.IO) {
+        val p = Paths.get(path)
+        if (!NioFiles.exists(p)) null
+        else FsStat(size = NioFiles.size(p), isDirectory = NioFiles.isDirectory(p))
+    }
+
+    override suspend fun realPath(path: String): String =
+        withContext(Dispatchers.IO) { Paths.get(path).toRealPath().toString() }
+}
+
+/** An HttpURLConnection SSE implementation of the streaming seam. */
+class UrlConnectionStreamingHttp : StreamingHttpClient {
+    override suspend fun postSse(
+        url: String,
+        headers: Map<String, String>,
+        jsonBody: String,
+        onData: suspend (data: String) -> Unit,
+    ): Int = withContext(Dispatchers.IO) {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            headers.forEach { (key, value) -> setRequestProperty(key, value) }
+            connectTimeout = 60_000
+            readTimeout = 600_000
+        }
+        try {
+            connection.outputStream.use { it.write(jsonBody.toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            stream?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (line.startsWith("data:")) {
+                        onData(line.removePrefix("data:").trimStart())
+                    }
+                }
+            }
+            status
+        } finally {
+            connection.disconnect()
+        }
+    }
+}

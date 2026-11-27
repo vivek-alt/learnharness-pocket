@@ -1,0 +1,407 @@
+# Reconciliation punch list
+
+Known deviations, seams, and `// VERIFY` items accumulated during the faithful
+TS→Kotlin port. **Behavior is the spec** — these are reconciliation tasks for
+the "fix bugs / builds / tests" phase, not now. Each entry names the file and
+the exact follow-up.
+
+## Cross-cutting
+
+1. **`LhMessage : AgentMessage`** (`msg/NativeMessages.kt`) — nested sealed
+   hierarchy (AgentMessage { LhSystemMessage, LhMessage { user/assistant/toolResult/custom } }).
+   Verify kotlinx-serialization polymorphic encode/decode of the nested
+   hierarchy works with `@JsonClassDiscriminator("role")` at both levels.
+2. **`LhThinkingBlock` (added)** — `msg/NativeMessages.kt` now carries the pi
+   `ThinkingContent` shape (`type:"thinking"`, `thinking`,
+   `thinkingSignature?`, `redacted?`). Compaction's signed-thinking detection,
+   the view's reasoning partition, the narration-signature guard, and
+   `toLlmMessages` round-tripping all read it. **Open:** the provider adapters
+   do not yet assemble reasoning deltas into blocks (live responses produce no
+   thinking; replayed/persisted thinking works end to end).
+3. **`LhSystemMessage` is minimal** — no `sections`/`toolsAdded`; compaction's
+   system-message branch contributes nothing (noted).
+4. **ImageContent is approximate** (`msg/NativeMessages.kt`) — reconcile the
+   exact pi-ai `ImageContent` shape (image: string vs `{data,mediaType}`)
+   when the provider layer lands.
+5. **`epochMillis` / `randomUuid`** expect/actual in `serial/` (jvm/android) —
+   replace `randomUuid`-based id minting with a proper nanoid-equivalent if
+   matching the reference's `nanoid` format matters (message ids are opaque).
+6. **`normalizeNfd`** expect/actual in `theme/` (java.text.Normalizer) — for
+   theme-id slugging only.
+7. **`normalizeNfkc`** expect/actual in `propositions/` — the reference's
+   `text.normalize("NFKC")` for proposition candidate matching.
+
+## Per-module swap-ins (private mirrors → shared exports)
+
+- `toolparts/ToolParts.kt` now calls the shared `util/ArgumentHeal.kt`
+  (`healEncodedArguments`) instead of its private mirror — this also fixes the
+  `JsonNull`-subclasses-`JsonPrimitive` bug the mirror carried in its number
+  branch. Its question problem functions (`optionProblems`/`askOptionProblems`/
+  `quizInputProblems`) still mirror `question/QuestionCore.kt`; swap them when
+  their display-schema call sites are reconciled.
+- `graph/Graph.kt`, `graphdel/GraphDeletion.kt`, and `layout/LayoutSettle.kt`
+  now consume the real `ai.learnharness.core.ports.{ChatStore,GraphStore,
+  LedgerRewrite}` interfaces; the reduced local seams and the
+  `Extraction.kt` adapters were deleted.
+- `costs/Prices.kt` has a local `NATIVE_SUBSCRIPTIONS` copy → swap with a
+  future `contracts/Subscriptions.kt` port.
+
+## Compile status (manual kotlinc pass)
+
+`core/src/commonMain` type-checks clean with Kotlin 2.1.0 + the serialization
+plugin, except the four expected `expect` declarations (`epochMillis`,
+`randomUuid`, `normalizeNfd`, `normalizeNfkc`) which are supplied by
+`jvmMain`/`androidMain`. The `jvmMain` actuals are not verified by this
+standalone harness (Gradle owns that build).
+
+The **full `commonTest` suite** — 89 classes, **969 cases** — runs green under
+JUnit 4 against a temp copy of `commonMain` with the four `expect`
+declarations stubbed for JVM (kotlinc 2.1.0, `-Xmx3g`). The only non-running
+cases are the documented `@Ignore`s that need the provider-tool-schema band,
+the fs/desktop job adapter, or plugin-deferred inputs. Run it with:
+`powershell -File "<ktcheck>/run-tests.ps1"`; a single class with
+`-Only <Class> -Tag <tag>`.
+
+Verified with the real toolchain too (Gradle 8.11.1, JDK 21, Android SDK 35):
+`:core:jvmTest` → **969 tests, 0 failures** (real `jvmMain` actuals), and
+`:composeApp:assembleDebug` → **BUILD SUCCESSFUL**, a ~19.4 MB debug APK
+(including Room/KSP and the review migration).
+
+`composeApp/src/commonMain/.../App.kt` also compiles with kotlinc 2.1.0 + the
+Compose compiler plugin against `org.jetbrains.compose` 1.7.3 desktop
+artifacts (Maven-resolved for this check). That pass caught two real UI bugs:
+the `Phase3` import pointed at `contracts` instead of `phase`, and
+`PartRow` smart-cast a nullable cross-module `part.text`.
+
+Test-porting catch (6): `msg/NativeMessages.kt`'s `toLlmMessages` computed the
+compaction cut over `filterIsInstance<LhMessage>()`, shifting the index
+whenever the leading system "chrome" message was present — `dropped history`
+leaked onto the wire. The kept id is now scanned in full-array coordinates,
+matching the TS cast; `CompactionTest` pins the chrome-law cases.
+
+Test-porting catch (7): `compaction/Compaction.kt`'s `textCharsOfContent` used
+the throwing `JsonElement.jsonPrimitive`; any array content (tool results,
+image-bearing user messages) crashed the cut walk. It now uses safe `as?
+JsonPrimitive` casts like the reference's `typeof` check.
+
+Test-porting catch (5): `render/RenderSettings.kt` used `kotlin.math.round`
+(ties-to-even) where the reference uses JS `Math.round` (half-up).
+`labelZoomDisplay(0.0625)` rendered `0.12×` instead of `0.13×`, and
+`fromLadderPosition(45/55)` could pick the wrong stop. Both now use
+`floor(x + 0.5)`; `RenderSettingsTest` pins the display and off-ladder cases.
+
+Test-porting catch (20): `composeApp/commonMain` exposed `JsonElement` in its
+API but did not declare `kotlinx-serialization-json`; Gradle (unlike the
+standalone harness) requires the direct dependency. Added; this block only
+appeared once the real Android build ran.
+
+Test-porting catch (19): `core/jvmMain` had never been compiled by the
+standalone harness. Its `CorePlatformJvm.kt` KDoc contained
+`resources/prompts/**`; the trailing `/**` opened a nested block comment, so
+every declaration after it (PromptLoader/JavaFileSystem/UrlConnection) read as
+unresolved. The KDoc now says `resources/prompts`; `:core:jvmTest` compiles.
+
+Test-porting catch (18): `data/LearnHarnessRuntime.kt` called
+`settings.readSettings().agent` on a nullable first-boot record; now
+`readSettings()?.agent?.fileAccess`.
+
+Test-porting catch (17): `data/transfer/DesktopTransfer.kt`'s KDoc contained the
+glob `prompts/**/*.md`; Kotlin block comments nest, so the inner `/*` opened
+an unclosed comment and the whole `data` module failed to compile. The path is
+now spelled `prompts/**/[name].md`.
+
+Test-porting catch (16): `core/androidMain`'s `JavaFileSystemAndroid.readText`
+used `java.nio.file.Files.readString` — invisible to the Android Kotlin
+compile and API-33+ at runtime (minSdk 26). It now reads bytes and decodes
+UTF-8, matching the JVM file system's behavior on every supported API.
+
+Test-porting catch (15): `msg/NativeMessages.kt`'s `sendToUserText` /
+`userFacingTextOf` accepted a numeric `message`/content value as learner prose;
+the reference requires `typeof === "string"`. Both now reject non-string
+primitives (exposed by the restored narration tests).
+
+Test-porting catch (14): `service/Keys.kt`'s `deleteKey` used
+`keyStatuses().first { it.id == id }`, throwing when the provider row is
+already absent (the reference's `find(...)!` is `undefined` there and the
+caller never reads it). It now returns `AuthKeyStatus?` via `find`.
+
+Test-porting catch (12): `agent/tools/Tools.kt`'s canonical quiz example
+double-escaped its LaTeX (`\\sin`/`\\frac`) and `prettyJson` used 4-space
+indentation instead of `JSON.stringify(…, null, 2)`; the model-facing description
+now matches the reference byte-for-byte (one backslash in source, 2-space
+pretty print).
+
+Test-porting catch (13): `input/InputEvents.kt`'s `retry-question` accepted a
+stringified `"0"`, a fractional `0.5`, and `-1` as `contentIndex`. It now
+requires a JSON number that is a safe, non-negative integer, as the reference
+does.
+
+Test-porting catch (10): `pending/Pending.kt`'s `findPending` rebuilt the
+authority `PendingQuestion.key` as `toolCallId`, discarding the native
+occurrence-qualified key; reused call ids could reset a live draft. It now
+keeps the native key.
+
+Test-porting catch (11): `plugins/PluginStubs.kt`'s submission-image
+validation was far looser than the reference (non-native shapes, data URLs,
+non-canonical base64, unsupported MIME, extra keys all accepted). The exact
+reference rules now apply: `{type,image,mediaType}` only, PNG/JPEG/WebP/GIF,
+canonical base64, exact channel keys, unknown channel fields rejected.
+
+Test-porting catch (9): `agent/tools/Probe.kt`'s three `probe_done` refusal
+branches returned `ImageFileResult(text = <json>, details = null)`, so the
+`{ok:false,error}` object vanished from `details` (the reference returns the
+plain object; `serverExecute` maps it into BOTH content and details). The
+branches now return the refusal `JsonObject` directly.
+
+Test-porting catch (8): `costs/Prices.kt`'s `sessionCacheHitRate` checked
+negative cache read/write but not `input < 0`, so bad usage rendered a rate
+instead of `null`; the guard now covers input. The rate accumulators are also
+`Double` (JS number arithmetic) so a multi-step total beyond `Long.MAX` no
+longer wraps, matching the reference's `isFinite` guard.
+
+Test-porting catch (4): `serial/CoreJson.kt`'s field readers (`str`, `bool`,
+`arr`, `long`, `double`, `asStringOrNull`) used the throwing `jsonPrimitive` /
+`jsonArray` accessors. A non-primitive field would crash every caller; all now
+use safe `as?` casts.
+
+Test-porting catch (3): `export/MathDelims.kt` used `\b` inside a character
+class (`[\b\t...]`). Java/Kotlin-JVM regex rejects that escape, so
+`restoreMathEscapes` threw `PatternSyntaxException` on **every** call. It now
+uses `\u0008`; `DisplayRecoveryTest` covers all six debris characters, both
+delimiter syntaxes, code/comment exclusion, and the display-newline rule.
+
+Test-porting catch (2): `question/QuestionCore.kt` also used the throwing
+`JsonElement.jsonPrimitive` in `parseOptionsIfString` (every ordinary options
+array would crash `normalizeOptions`), `normalizeQuizType`, and grading's
+`jsonString`. All three now use safe `as? JsonPrimitive` casts;
+`QuestionCoreTest` pins the array and JSON-string coercion paths.
+
+Test-porting catch: `msg/NativeMessages.kt` used `JsonElement.jsonPrimitive`
+(a THROWING accessor) where the reference does a JS `typeof` check. Every
+assistant content array and image-bearing user message would have crashed
+`userFacingTextOf`/`expandUserCitations`; both now use safe `as? JsonPrimitive`
+casts (and a local `stringOrNull` helper). `CoverageTest` pins the behavior.
+
+## Type-shape deviations (verified-by-comment)
+
+- `question/QuestionCore.kt`: `compactAnswerForModel` returns a typed
+  `QuestionAnswerData` (the TS returns a sparse record); `correctAnswer` is
+  `JsonElement` (string|string[] union); `QuizOption.value` nullable;
+  `thinkingWhileReading`→`readingThinking` mapping marked `// VERIFY`.
+- `citations/Citations.kt`: offsets are `Int`; WHATWG URL parsing hand-rolled
+  (calibrated to Node 24); types not `@Serializable` (never persisted).
+- `contracts/Models.kt`: `RolePins`/`SlotPins` are string-keyed maps (the TS
+  uses a fixed key union — tighten when the model-catalog server lands).
+- `contracts/Jobs.kt`: `result` is `JsonElement` (plugin result types deferred);
+  `isSubagentFailure`/`steerText` read fields structurally.
+
+## Pending imports
+
+- None: `sidechat/SideChat.kt` (view + session-markdown), `theme/Themes.kt`
+  (appearance settings), and `render/RenderSettings.kt` (layout constants) all
+  resolve against their parallel ports.
+
+## Crypto / hashing
+
+- `util/Sha256.kt` pure-Kotlin SHA-256 (FIPS 180-4), used by `graph/Coverage.kt`
+  fingerprints. `// VERIFY against platform crypto` when wiring androidMain.
+
+## Display-recovery seams (content-reader / math-delims)
+
+- `export/ContentReader.kt` and `export/MathDelims.kt` are display-only
+  recovery. The reference's `mdast-util-from-markdown`/`micromark` literal
+  detection is replaced by a conservative fenced-code + inline-code scanner
+  (`// VERIFY`); katex validation is replaced by `TexEngine` (a curated
+  command set + a balanced-bracket heuristic, `// VERIFY`). The
+  escaped-fence recovery (`decodeEscapedCodeFence`) is not ported yet.
+- These modules are not on the agent-loop, extraction, or grading path.
+
+## Agent-loop seams
+
+- **Lacan call-id remint (ported):** `service/CallIds.kt` ports
+  `src/server/pi/call-ids.ts` (`collectToolCallIds`, `ToolCallIdUniquifier`).
+  `TurnRuns` remaps every live event and the settled state through one mint;
+  `ChatHandler` seeds `usedToolCallIds` from the merged record. `CallIdsTest`
+  pins the nine reference cases. Epoch opening is keyed off the first
+  `MessageEnd` for an assistant message (the Kotlin loop emits no message
+  object on `MessageStart`).
+
+- `agent/tools/ToolExecute` uses coroutine `withTimeout` in place of the
+  reference's `AbortSignal` race + 250ms grace; restore the abort-signal
+  plumbing when the platform supplies a cancellation source.
+- `agent/tools/NarrationGuard.isNarrationBlock` now reads the real thinking
+  signature (base64-decodes `thinkingSignature`, searches the first 60 bytes
+  for `"narration"`; invalid base64 → false). The remaining wiring gap is that
+  no provider adapter emits thinking blocks yet, so live runs never exercise it.
+
+## Cross-module reconciliations discovered during the tool-layer port
+
+- **Thinking defaults:** `components/thinking-default.ts` had no Kotlin home;
+  `defaultOrderLevel` / `populateLevel` now live beside `DEFAULT_THINKING_ORDER`
+  in `settings/Settings.kt`, and `EngineFactory.defaultThinkingLevel`
+  delegates to them so server and picker agree.
+
+- **`read` tool rebinding:** `teacher-agent.ts` re-binds `read` with
+  `createReadTool(model)`; `TeacherAgent.kt` skips this (readTool is fixed).
+  Restore when the model-aware image limits land.
+- **Platform seams added by the tool ports:** `FileSystem` (fs-shared),
+  `ImageCodec` (learner-image), `HttpClient` (web), `PdfExtractor` (pdf). Wire
+  real Android/JVM implementations in the platform module.
+- **`AgentTool.parameters` is `null`** for the question tools (`Tools.kt`) —
+  the provider layer must supply JSON tool schemas (Phase 3); healing via
+  `withArgumentHeal` is therefore inert for them.
+
+## Provider layer (Phase 3 — new code)
+
+- `net/StreamingHttp.kt` — the SSE transport seam (`StreamingHttpClient`,
+  installed via `Net.install`). The platform must implement it (OkHttp/Ktor on
+  Android, java.net.http on JVM).
+- `agent/providers/OpenAiCompatible.kt` — OpenAI/OpenRouter/Groq/`opencode-go`/
+  custom endpoints. Assembles text deltas + tool-call argument deltas; parses
+  `usage`. `reasoning_effort` mapping is approximate (`// VERIFY`).
+- `agent/providers/Gemini.kt` — `streamGenerateContent?alt=sse`. Gemini
+  tool-result encoding is approximate (`// VERIFY`).
+- `agent/Engines.kt` — `ProviderRegistry` + `EngineFactory.piEngineForSpec`
+  (role→spec→engine, default thinking order).
+- `agent/ProviderSetup.kt` — platform-facing connection builder: a provider id,
+  its `StreamFunction`, and its models → `ProviderRegistry`/`EngineFactory`.
+  `openAiCompatibleConnection` and `geminiConnection` wrap the existing adapter
+  classes; model lists and preset URLs stay platform config.
+- `app/CustomProviderSetup.kt` — the user-configured OpenAI-compatible
+  endpoint. **URL and key are user input**: `settings.customProvider.baseUrl`
+  plus the `AuthStore` var `CUSTOM_OPENAI_API_KEY` (or keyless local servers).
+  `customProviderConnection()` builds the connection, `customProviderModels()`
+  applies discovery + user pins, and `installCustomProviderAvailability()`
+  installs the `providerKeyPresent("custom")` gate. `configuredEngineFactory()`
+  rebuilds the registry from current settings on every resolution, so editing
+  the URL/key/models needs no runtime rebuild. `opencode-go` is entered this
+  way — no baked URL/token (the plan's open item is resolved as user-supplied
+  rather than a guessed preset).
+- `LhUsage` gained a `reasoning: Long?` field for the provider usage mapping.
+
+## Platform wiring (added)
+
+- `core/src/{jvmMain,androidMain}/.../platform/CorePlatform*.kt` — `install()`
+  loads the bundled prompts into `PromptAssets`, installs a java.nio
+  `FileSystem` (`Files.install`), and installs an `HttpURLConnection` SSE
+  `StreamingHttpClient` (`Net.install`). Call it once at startup.
+- **Android resource packaging caveat:** `commonMain/resources/prompts/**` is on
+  the classpath for `jvmTest`/JVM, but AGP may not package KMP `commonMain`
+  resources into the APK. If prompts don't load on Android, move them to
+  `composeApp/androidMain/src/main/assets/prompts/` (or `core/src/androidMain/resources/`)
+  and read via an Android asset loader. Verify at first build.
+- The `HttpURLConnection` SSE client is basic (no redirect/retry/backoff); the
+  platform can swap in OkHttp/Ktor without touching the providers.
+
+## Subagent infrastructure notes
+
+- `subagents/` compiles clean (JDK 17 + kotlinc 2.1.0) along with the rest of
+  `commonMain`; the earlier Plan.kt/TeacherAgent.kt/Sha256.kt errors are fixed.
+- Worker admission gates a single suspend `StreamFunction.generate` (not pi-ai's
+  event stream); default 8, FIFO, cancel-while-queued.
+- `runSubmitAgent<T>` takes `fill: (JsonElement?) -> T`, `signal: Job?`,
+  `extraTools`, `maxTurns`, `prepareArguments`; an optional `serialize` was
+  added (commonMain has no reflection).
+- Hand-written worker loops expose `cancelled: () -> Boolean`; `AbortController`
+  maps to coroutine child-job cancellation.
+- `Headless` execution is a platform `HeadlessEngine` (browser/SVG/PDF); the
+  default reports `NO_CHROME_MESSAGE`.
+- `AnnotationSvg` uses a dependency-free XML scanner (no LinkeDOM).
+- `Plan.kt`/`TeacherAgent.kt`/`Sha256.kt` errors from the parallel-port phase are
+  fixed in the current tree.
+
+## Server service band (`core/service`)
+
+- `Stores` (composition root) must be wired with `installServiceRuntime(stores, authStore, scope)`
+  before turns run: `Keys.providerKeyPresent`, `SearchService.searchProvider`,
+  `ModelCatalog.catalogContextLimits`, `SideChatService.sideChats`, `Pricing`, and the
+  wake pipeline read `ServiceRuntime`, while `ChatHandler` uses the `Stores` instance.
+  `Stores.jobs` defaults to `WakeJobsSeam` and `Stores.sideChats` to `sideChatSnapshot`.
+- `ServiceEvents` is the events.ts port + runtime seam; `EventsStream` is the SSE
+  route. `Stores.emitEvent` fans every event into `ServiceEventBus.publish`, so
+  turn/record emitters and the SSE channel share one bus.
+- Keys env is `AuthEnvironment` (platform-installed map) — no `process.env` in
+  commonMain. `ConnectionSeams` (subscriptions / custom endpoint / Claude Code)
+  defaults to BYOK; the platform replaces it. `installCustomProviderSource` has no
+  Kotlin analogue yet.
+- Model catalog: `ProviderRegistry` gained `allModels()`/`providerIds()`;  the
+  subscription/ChatGPT catalogs arrive through `CatalogSeams`. `ModelPinWithLevel`
+  gained `cacheRetention` for `catalogSlots`.
+- Pricing: the loop catalog carries no `cost.tiers`, so `calculateCost` uses base
+  rates only and `jobCost` never suppresses a tier-priced aggregate.
+- Side chat (seams closed): `composeSideChatInstructions` honors per-fragment
+  overrides (shared voice/accuracy/formatting only), `piEngineForSpec` carries
+  the no-dispatch `SubscriptionDispatchLifecycle` and per-operation cache
+  retention, `LhUsage.cacheWrite1h` rides usage/pricing (short vs 1h split,
+  `2 × input` for 1h), and failed model calls preserve provider usage/partial
+  text via `ModelCallError`. Remaining: no native ChatGPT/subscription stream
+  implementation, and provider adapters still do not assemble reasoning deltas
+  into `LhThinkingBlock`s.
+- Settings body parsers: the reference casts any string to `ThinkingLevel`; the
+  Kotlin enum drops unrecognized wire values (the read-side sanitizer behavior).
+  `file-access` and `dictation` membership helpers are private mirrors in
+  `SettingsService` until their core ports expose them.
+- Job delivery: `PiAgent` is the live vehicle through `DeliveryAgent`/`PiDeliveryAgent`;
+  settlement identity uses cached adapters. `turn-liveness` is the parallel port,
+  not re-declared here.
+- `TurnLiveness.turnClock` is an internal test seam (production wall clock); the
+  prepared-turn TTL tests use it. `TurnPreparationTest` covers claim/handoff,
+  view cancellation, settlement termination, TTL reset/exemption, owner fences,
+  and the settlement-event successor race.
+
+## FSRS (new v1 feature)
+
+- `review/Fsrs.kt` implements **FSRS-6** (21 weights, py-fsrs 6.3.0 /
+  `fsrs-rs` defaults, desired retention 0.9; learning 1m/10m, relearning 10m,
+  max 36500 days). Pure: `now` is passed in; no clock reads.
+- `app/ReviewController.kt` is the app-facing review surface (due queue,
+  counts, grading, ensure-card, injected clock + `StateFlow`).
+- `ReviewStore` + `InMemoryReviewStore` were added additively to
+  `ports/Ports.kt`; `android/data` adds `review_cards`, `ReviewDao`,
+  `RoomReviewStore`, and `REVIEW_MIGRATION_1_2` (Room version 2). The data
+  module is **unverified here** (no Android SDK/Room KSP) and needs a real
+  Gradle schema-validation run.
+- Review UI: added to `composeApp/.../App.kt` (Reviews screen: due counts,
+  card list, Again/Hard/Good/Easy grading). v1 seeds one card per graph
+  proposition at boot; a live extraction hook can call `ensureCard` later.
+  `App.kt` is compile-verified against Compose Desktop 1.7.3 + the Kotlin 2.1.0
+  Compose compiler plugin.
+- Deliberate deviations: deterministic intervals (fuzzing off), card identity is
+  the graph `nodeId`, `reps`/`lapses` are additive bookkeeping, and weight-range
+  validation/optimizer are out of v1 scope.
+- `FsrsTest` pins published py-fsrs/fsrs-rs vectors (state/step/S/D/due/
+  retrievability and a 13-review interval history).
+
+## Still to port / open seams
+
+- **Core tests — COMPLETE:** the pure `commonTest` port is 89 classes /
+  **969 cases** green (see Compile status). This includes the graph
+  merger/deletion/clusters, plan tree/blocks, question core/contract/dock,
+  practice record/flow, compaction, citations, session markdown, themes,
+  render settings, costs/usage, settings bodies, keys/auth, providers, search/
+  web, file tools, call-id uniquifier, and `sessionCoverage`. The remaining
+  `@Ignore`s are the provider-tool-schema band (TypeBox →
+  `AgentTool.parameters`), the fs/desktop job adapter, and plugin-deferred
+  inputs — not core logic.
+- **Plugins (P3)** — `plugins/PluginStubs.kt` only; the real host is deferred
+  per plan §10.
+- **Session coverage read — ported:** `service/SessionCoverage.kt` +
+  `SessionCoverageTest` (derived uncovered counts, newest fold, chat-kind
+  registry pin).
+- **Compose UI** — `MainActivity` wires `AndroidPlatform` →
+  `configuredEngineFactory` → `LearnHarnessStores.createRuntime` and passes the
+  real `HarnessService` into `App(service)`. The shell now includes a provider
+  setup screen (`StoreProviderConfigController`: URL, key, keyless switch,
+  model ids); the fake remains only as the composable default. Remaining: the
+  rest of Phase 9 UI.
+- **Platform integrations** — speech/TTS, notifications, WorkManager,
+  biometric lock, SAF/share-sheet, OCR (plan Phase 10).
+- **`data` module** — adapters are written but only compile under Gradle (Room,
+  Android Keystore, security-crypto dependencies).
+- **Provider reasoning deltas** — the adapters do not yet assemble
+  provider thinking/reasoning streams into `LhThinkingBlock`s (persisted
+  thinking already round-trips). The native ChatGPT/subscription stream
+  implementation is also still open; the admission seam it will consume is in
+  place.
+
+Generated during the port; update as modules land.
