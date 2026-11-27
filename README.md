@@ -96,6 +96,37 @@ APK splits are a Phase 11 trim item, not a debug-build concern).
 
 Or run the `composeApp` configuration from Android Studio on an API 26+ device/emulator.
 
+## Releases
+
+Releases are built and signed automatically by the `Release` workflow
+(`.github/workflows/release.yml`). To cut a release:
+
+1. Bump `versionCode` / `versionName` in `composeApp/build.gradle.kts`.
+2. Tag and push:
+   ```bash
+   git tag v0.1.0 && git push origin v0.1.0
+   ```
+3. The workflow builds a **signed** `composeApp-release.apk` (for sideloading)
+   and `composeApp-release.aab` (for Play Store) and attaches both to a GitHub
+   Release with auto-generated notes.
+
+Signing uses a release keystore that is **never committed**. Four repository
+secrets must be set (repo → Settings → Secrets and variables → Actions):
+
+| Secret | Value |
+|---|---|
+| `KEYSTORE_BASE64` | base64 of the release keystore (`.jks` / `.keystore`) |
+| `KEYSTORE_PASSWORD` | keystore password |
+| `KEY_ALIAS` | key alias |
+| `KEY_PASSWORD` | key password |
+
+For local signed builds, create a git-ignored `keystore.properties` with
+`storeFile` / `storePassword` / `keyAlias` / `keyPassword`; the Gradle config
+reads it, or falls back to the same `KEYSTORE_*` environment variables.
+
+Back up the keystore and keep its passwords safe — losing the key means you
+can never ship an update to Play under the same `applicationId`.
+
 ## Prompt composition (ported)
 
 The ported loader reproduces the reference's exact rules (see

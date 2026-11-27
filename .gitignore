@@ -17,3 +17,8 @@ captures/
 # OS
 .DS_Store
 Thumbs.db
+
+# Signing (never commit keys)
+keystore.properties
+*.jks
+*.keystore

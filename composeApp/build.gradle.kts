@@ -1,4 +1,12 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.io.File
+import java.io.FileInputStream
+import java.util.Properties
+
+val keystoreProperties = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) load(FileInputStream(f))
+}
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -51,9 +59,25 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        val path = keystoreProperties.getProperty("storeFile") ?: System.getenv("KEYSTORE_PATH")
+        val pass = keystoreProperties.getProperty("storePassword") ?: System.getenv("KEYSTORE_PASSWORD")
+        val alias = keystoreProperties.getProperty("keyAlias") ?: System.getenv("KEY_ALIAS")
+        val keyPass = keystoreProperties.getProperty("keyPassword") ?: System.getenv("KEY_PASSWORD")
+        if (path != null && pass != null && alias != null && keyPass != null) {
+            create("release") {
+                storeFile = File(path)
+                storePassword = pass
+                keyAlias = alias
+                keyPassword = keyPass
+            }
+        }
+    }
+
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
 
