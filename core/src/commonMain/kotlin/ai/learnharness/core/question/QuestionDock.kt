@@ -30,11 +30,12 @@ fun questionDataForDock(
     }
     val question = input.str("question") ?: return null
     val multi = input.bool("multiSelect") == true
-    val options = try {
-        normalizeOptions(input.nested("options"))
+    val display = try {
+        questionDisplayOptions(input.nested("options"), toolQuestionKind(tool).orEmpty(), multi, toolCallId)
     } catch (_: IllegalArgumentException) {
         return null
     }
+    val options = display.options
     val mode = when (kind) {
         QuestionKind.QUIZ -> if (multi) QuestionMode.MULTI_SELECT else QuestionMode.SINGLE_SELECT
         QuestionKind.ASK -> when {
@@ -44,11 +45,7 @@ fun questionDataForDock(
         }
         QuestionKind.EXPLAIN -> QuestionMode.TEXT
     }
-    val ordered = if (kind == QuestionKind.QUIZ && options.isNotEmpty()) {
-        shuffleOptions(options, seededRandom(toolCallId))
-    } else {
-        options
-    }
+    val ordered = options
     val base = QuestionData(
         id = toolCallId,
         kind = kind,
@@ -57,6 +54,7 @@ fun questionDataForDock(
         context = input.str("details"),
         mode = mode,
         options = ordered,
+        optionOrder = display.optionOrder,
         createdAt = createdAt,
     )
     return when (kind) {

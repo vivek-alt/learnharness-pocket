@@ -130,6 +130,7 @@ val AUTH_PROVIDER_KEYS: List<AuthProviderInfo> = listOf(
     AuthProviderInfo("qwen-token-plan", "QWEN_TOKEN_PLAN_API_KEY", "Qwen Token Plan"),
     AuthProviderInfo("qwen-token-plan-cn", "QWEN_TOKEN_PLAN_CN_API_KEY", "Qwen Token Plan CN"),
     AuthProviderInfo("qwen-token-plan-individual", "QWEN_TOKEN_PLAN_API_KEY", "Qwen Token Plan Individual"),
+    AuthProviderInfo("qwen-token-plan-individual-cn", "QWEN_TOKEN_PLAN_CN_API_KEY", "Qwen Token Plan Individual CN"),
     AuthProviderInfo("radius", "RADIUS_API_KEY", "Radius"),
     AuthProviderInfo("together", "TOGETHER_API_KEY", "Together"),
     AuthProviderInfo("typesafe", "TYPESAFE_API_KEY", "TypeSafe"),

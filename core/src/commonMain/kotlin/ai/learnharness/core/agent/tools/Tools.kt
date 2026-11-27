@@ -76,14 +76,19 @@ private fun explainAuthoring(input: JsonElement?): ExplainInputBase = ExplainInp
 
 const val ASK_USER_QUESTION_TOOL = "ask_user_question"
 
+/** The tool-description sentence explaining the lettered result (`optionOrder`
+ *  + per-answer `letter`); shared by every question tool. */
+private const val optionLetterDescription =
+    "When single-select options are lettered, the result’s `optionOrder` maps each displayed letter to its " +
+        "one-based position in your original `options` array, and each selected answer includes its displayed `letter`."
+
 /** The learner-asks question tool (ungraded). */
 val askUserQuestionTool: AgentTool<*> = AgentTool<Any?>(
     name = ASK_USER_QUESTION_TOOL,
     label = ASK_USER_QUESTION_TOOL,
-    description = "Ask the learner a single question and pause until they answer. NOT graded — there is no correct answer. " +
+    description = "Ask the learner a single question. NOT graded — there is no correct answer. " +
         "Use when requirements are ambiguous, preferences are needed, a decision would materially affect the lesson, " +
-        "or you need an open-ended response. ONE question per turn: call a single ask_user_question, then end your " +
-        "turn — his answer determines the next.",
+        "or you need an open-ended response. $optionLetterDescription",
     executionMode = "sequential",
     prepareArguments = { args -> prepareQuestionArguments(args) },
     parameters = askInputSchema,
@@ -128,9 +133,9 @@ private fun quizDescription(name: String, nodeId: Boolean, types: Boolean): Stri
         "choice so the learner can signal a genuine gap instead of guessing. An always-present optional thinking " +
         "field lets the learner attach his reasoning to ANY answer; it reaches you only when non-empty. " +
         "No free-text answers — for non-graded questions use ask_user_question instead. " +
+        "$optionLetterDescription " +
         (if (types) "Every call declares `type` — the question's role in the teaching cycle; the field's own description says when each kind fires. " else "") +
-        (if (nodeId) "Set `nodeId` (required) to the plan node this question is about — validated at call time against the session's plan map. For off-map checks use ask_user_question. " else "") +
-        "ONE question per turn: call a single $name, then end your turn — his answer determines the next."
+        (if (nodeId) "Set `nodeId` (required) to the plan node this question is about — validated at call time against the session's plan map. For off-map checks use ask_user_question. " else "")
     val example = if (nodeId) {
         buildJsonObject {
             put("type", "check")
@@ -151,8 +156,7 @@ private fun explainDescription(name: String, nodeId: Boolean): String {
         "correctAnswer is the FULL correct answer in your own words, reasoning included, COMMITTED before he ever " +
         "sees the question. When his answer returns, grade it strictly against the commitment — never revise it " +
         "after seeing his words. He sees the committed answer on submit. " +
-        (if (nodeId) "Set `nodeId` (required) to the plan node this question is about — validated at call time against the session's plan map. " else "") +
-        "ONE question per turn: call a single $name, then end your turn — his answer determines the next."
+        (if (nodeId) "Set `nodeId` (required) to the plan node this question is about — validated at call time against the session's plan map. " else "")
 }
 
 // ─── question tools ─────────────────────────────────────────────────────────

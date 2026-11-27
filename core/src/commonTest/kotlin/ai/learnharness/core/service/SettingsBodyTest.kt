@@ -419,6 +419,42 @@ class SettingsBodyTest {
     }
 
     @Test
+    fun appearanceParsesTheAdaptiveLayoutFields() {
+        val settings = parsed(
+            parseAppearanceSettingsBody(
+                buildJsonObject {
+                    put("compactSessionList", true)
+                    put("transcriptMaxWidth", 64)
+                    put("adaptiveQuestions", false)
+                },
+            ),
+        )
+        assertEquals(
+            AppearanceSettings(
+                compactSessionList = true,
+                transcriptMaxWidth = 64,
+                adaptiveQuestions = false,
+            ),
+            settings,
+        )
+        // The width is an even integer inside the bounds; 46 and 120 pass.
+        assertTrue(parseAppearanceSettingsBody(buildJsonObject { put("transcriptMaxWidth", 46) }).ok)
+        assertTrue(parseAppearanceSettingsBody(buildJsonObject { put("transcriptMaxWidth", 120) }).ok)
+        for (body in listOf(
+            buildJsonObject { put("compactSessionList", "true") },
+            buildJsonObject { put("adaptiveQuestions", 1) },
+            buildJsonObject { put("transcriptMaxWidth", 47) },
+            buildJsonObject { put("transcriptMaxWidth", 44) },
+            buildJsonObject { put("transcriptMaxWidth", 122) },
+            buildJsonObject { put("transcriptMaxWidth", 46.5) },
+            buildJsonObject { put("transcriptMaxWidth", "64") },
+            buildJsonObject { put("transcriptMaxWidth", JsonNull) },
+        )) {
+            assertInvalid(parseAppearanceSettingsBody(body), body.toString())
+        }
+    }
+
+    @Test
     fun appearanceRejectsBadEnumsRangesAndColorsWithNoClamp() {
         val cases = listOf<JsonElement>(
             buildJsonObject { put("theme", "Sepia!") },

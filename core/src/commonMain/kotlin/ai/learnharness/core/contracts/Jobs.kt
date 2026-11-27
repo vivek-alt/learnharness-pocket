@@ -230,6 +230,17 @@ data class VisualToolInput(
     val brief: String,
     /** A learner image file to annotate: the maker draws on top of it. */
     val image: String? = null,
+    /** A page of the learner's PDF: the maker crops the figure the brief
+     *  names from it and annotates the crop. Never set with image. */
+    val pdf: VisualPdfSource? = null,
+)
+
+/** `pdf: { path, page }` — one page of one of the learner's PDFs. */
+@Serializable
+data class VisualPdfSource(
+    val path: String,
+    /** 1-based page number. */
+    val page: Int,
 )
 
 @Serializable
@@ -243,8 +254,22 @@ data class VisualResult(
 
 @Serializable
 data class VisualResultImage(
+    /** The learner image's absolute path — or, from a PDF, the PDF's. */
     val path: String,
     val snapshotId: String,
+    /** From a PDF: the 1-based page the figure was cropped from. */
+    val page: Int? = null,
+    /** From a PDF: page fractions (top-left origin) of the annotated crop;
+     *  absent when the whole page was annotated. */
+    val crop: VisualCrop? = null,
+)
+
+@Serializable
+data class VisualCrop(
+    val x: Double,
+    val y: Double,
+    val width: Double,
+    val height: Double,
 )
 
 @Serializable

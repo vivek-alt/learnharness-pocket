@@ -44,11 +44,12 @@ import ai.learnharness.core.plugins.readPluginQuestionMessageAnnotation
 import ai.learnharness.core.question.QuestionAnswerData
 import ai.learnharness.core.question.QuestionKind
 import ai.learnharness.core.question.QuizQuestionType
-import ai.learnharness.core.question.normalizeOptions
-import ai.learnharness.core.question.seededRandom
-import ai.learnharness.core.question.shuffleOptions
+import ai.learnharness.core.answer.answeredOptionLetters
+import ai.learnharness.core.question.displayedOptionLetter
+import ai.learnharness.core.question.questionDisplayOptions
 import ai.learnharness.core.serial.CoreJson
 import ai.learnharness.core.serial.bool
+import ai.learnharness.core.toolparts.parseQuestionInput
 import ai.learnharness.core.serial.double
 import ai.learnharness.core.serial.epochMillis
 import ai.learnharness.core.serial.nested
@@ -663,13 +664,16 @@ private fun answeredQuestionMarkdown(result: LhToolResultMessage, input: JsonObj
     val correct = (answer.correctIndices ?: emptyList()).toSet()
     val isQuiz = answer.kind == QuestionKind.QUIZ
     if (!answer.options.isNullOrEmpty()) {
+        val letters = answeredOptionLetters(answer, input)
         lines.add(
             answer.options!!.map { o ->
                 val marks = listOf(
                     if (isQuiz && correct.contains(o.index)) "correct" else "",
                     if (chosen.contains(o.index)) "chosen by the learner" else "",
                 ).filter { it.isNotEmpty() }
-                "- ${o.label}${if (marks.isNotEmpty()) " *(${marks.joinToString(", ")})*" else ""}"
+                val letter = letters[o.index]
+                "- ${if (letter != null) "$letter. " else ""}${o.label}" +
+                    (if (marks.isNotEmpty()) " *(${marks.joinToString(", ")})*" else "")
             }.joinToString("\n"),
         )
     }
@@ -699,14 +703,21 @@ private fun openQuestionMarkdown(tool: String, input: JsonElement?, toolCallId: 
     val details = args.str("details")?.trim() ?: ""
     if (details.isNotEmpty()) lines.add(details)
     if (tool != "explain" && tool != "recall") {
-        val rawOptions = normalizeOptions(args.nested("options"))
-        val options = if (toolQuestionKind(tool) == "quiz") {
-            shuffleOptions(rawOptions, seededRandom(toolCallId))
-        } else {
-            rawOptions
-        }
-        if (options.isNotEmpty()) {
-            lines.add(options.mapIndexed { index, o -> "${index + 1}. ${o.label}" }.joinToString("\n"))
+        // Saved calls can contain encoded fields (e.g. multiSelect: "true").
+        // Interpret the options and selection mode exactly as the dock does.
+        val parsed = parseQuestionInput(tool, input)
+        val parsedOptions = parsed?.nested("options")
+        if (parsedOptions != null) {
+            val multi = parsed.bool("multiSelect") == true
+            val display = questionDisplayOptions(parsedOptions, toolQuestionKind(tool), multi, toolCallId)
+            if (display.options.isNotEmpty()) {
+                lines.add(
+                    display.options.mapIndexed { index, o ->
+                        val letter = displayedOptionLetter(display.optionOrder, index + 1)
+                        if (letter != null) "- $letter. ${o.label}" else "${index + 1}. ${o.label}"
+                    }.joinToString("\n"),
+                )
+            }
         }
     }
     return lines.joinToString("\n\n")
@@ -802,13 +813,25 @@ fun sideChatLessonDocument(messages: List<LhMessage>): String {
         }
     }
     val calls = mutableMapOf<String, MarkdownCall>()
+    val answeredInputs = mutableMapOf<String, JsonObject>()
     for (m in messages) {
-        if (m.role != "assistant") continue
-        val assistant = m as LhAssistantMessage
-        for (block in assistant.content) {
-            if (block is LhToolCallBlock) {
-                calls[block.id] = MarkdownCall(name = block.name, args = block.arguments as? JsonObject)
+        if (m.role == "assistant") {
+            val assistant = m as LhAssistantMessage
+            for (block in assistant.content) {
+                if (block is LhToolCallBlock) {
+                    calls[block.id] = MarkdownCall(name = block.name, args = block.arguments as? JsonObject)
+                }
             }
+        } else if (m.role == "toolResult") {
+            val result = m as LhToolResultMessage
+            // Like the transcript, pair the answer with the preceding call,
+            // not the last reuse of its ID in the whole session. The call can
+            // predate the compaction cut even when the answer is retained.
+            if (result.isError || result.toolName !in QUESTION_TOOLS) continue
+            val call = calls[result.toolCallId] ?: continue
+            val args = call.args ?: continue
+            if (call.name != result.toolName) continue
+            answeredInputs[result.id] = args
         }
     }
     val pluginQuestions = sidePluginQuestions(messages)
@@ -885,7 +908,7 @@ fun sideChatLessonDocument(messages: List<LhMessage>): String {
                             problemMarkdown(pluginProblem.input, result.toolCallId == activeProblem)?.let { blocks.add(it) }
                         }
                         result.toolName in QUESTION_TOOLS -> {
-                            answeredQuestionMarkdown(result, calls[result.toolCallId]?.args)?.let { blocks.add(it) }
+                            answeredQuestionMarkdown(result, answeredInputs[result.id])?.let { blocks.add(it) }
                         }
                         result.toolName == PRACTICE_PROBLEM_TOOL -> {
                             problemMarkdown(calls[result.toolCallId]?.args, result.toolCallId == activeProblem)?.let { blocks.add(it) }

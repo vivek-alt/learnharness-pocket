@@ -413,6 +413,65 @@ casts (and a local `stringOrNull` helper). `CoverageTest` pins the behavior.
   × 4 ABIs + PDFBox). Phase 11 owns per-ABI splits / `abiFilters`; noted so
   the size jump from the old 19 MB figure is not mistaken for a regression.
 
+## Upstream sync — v0.7.0 (`e3cfff6e`, 1276 commits)
+
+The port was based on `cb25c8e`; upstream has since moved 1276 commits to
+`e3cfff6e` (v0.7.0). Source-band diff: **54 files, +1520/−222 lines** (the other
+~90 changed files are React UI and Electron, which this port rewrites rather
+than translates).
+
+**Synced in this pass (verified, 975 tests / 90 classes, 0 failures):**
+
+- **Prompt assets** — 7 fragments re-copied verbatim: `prober/10-probe-doctrine`,
+  `shared/20-question-tools`, `shared/25-confidence`, `teacher/10-planning`,
+  `teacher/20-teaching`, `teacher/28-predictions`, `teacher/55-images`. The
+  probe doctrine rewrite is the substantive one (goal → evidence → bracket →
+  hand off; binary-search language retired, "don't escalate until they miss"
+  now explicitly discouraged).
+- **Appearance settings** — `compactSessionList`, `transcriptMaxWidth`
+  (`TRANSCRIPT_WIDTH_*_REM`, even integers 46–120, absent = Full), and
+  `adaptiveQuestions`: record fields, factory values, read-sanitizer, resolver,
+  and the PUT parser with the upstream rejection text. `isTranscriptMaxWidth`
+  takes `Any?` so the sanitizer can feed it a `JsonElement` number.
+- **Option lettering** — `OptionOrder` (`letter → authored position`),
+  `questionDisplayOptions` (shuffle only for quizzes, lettering only for
+  single-select with ≤26 options), `optionLetterAt`, `displayedOptionLetter`,
+  `answeredOptionLetters`; `QuestionData`/`QuestionAnswerData` carry
+  `optionOrder`; `buildAnswer` snapshots it; `compactAnswerForModel` emits the
+  mapping plus each selected answer's `letter` (via a new `OptionAnswer.letter`
+  field, present only in the compact projection).
+- **Side-chat lesson document** — answered and open options now render
+  `- A. label`; open questions parse the saved call through
+  `parseQuestionInput` + `questionDisplayOptions` (so an encoded
+  `multiSelect: "true"` stays unlettered, like the dock); answers pair with the
+  *preceding* call for their toolCallId instead of the last reuse in the
+  session (a call can precede the compaction cut while its answer is retained).
+- **Tool descriptions/schemas** — `optionLetterDescription` shared sentence on
+  `ask_user_question`/`quiz`/`probe`; the "ONE question per turn / end your
+  turn" wording removed from descriptions and schema fields (four schemas),
+  matching the new prompt doctrine; `probe_done` assessment/summary wording.
+- **Contracts** — `VisualToolInput.pdf` (`{path, page}`), `VisualResult.image`
+  gains `page` + `crop`, `ModelCatalogRefreshOutcome`/`…Response`.
+- **Keys** — `qwen-token-plan-individual-cn` row (its own row standing on the
+  CN env var), pinned in `AuthProviderKeysTest`.
+
+**Still to port (next slices, in dependency order):**
+
+1. `core/source-organization.ts` + `core/session-folders.ts` (new, 222 lines;
+   upstream test `session-folders.test.ts`). **`source-organization.ts` was
+   never ported** — `SourceOrganizationState` is still a `JsonElement`
+   placeholder — so the folders/session-tree feature needs it first.
+2. Server band: `remote-model-catalog.ts` (new, 255), `source-deletion.ts`
+   (+93, folder-aware), `chats.ts` (+24, session folders), `model-catalog.ts`,
+   `custom-provider.ts`, `plugin-*`.
+3. Agent band: `tools/pdf-figure.ts` (new, 160) + `visual-maker.ts` (+158, PDF
+   page crop/annotate), `headless.ts` (+109), `subagents/runner.ts`/`pi-run.ts`,
+   `worker-request-admission.ts` (parked-continuation handoff, +46),
+   `claude-code/stream.ts` (+78, retry a dropped stream).
+4. Not applicable / deliberate: `models.ts` catalog overlay (Next.js
+   multi-module workaround — one process on Android), `auth-env.ts` desktop
+   secret stripping (no desktop bridge), React-only layout tests.
+
 ## FSRS (new v1 feature)
 
 - `review/Fsrs.kt` implements **FSRS-6** (21 weights, py-fsrs 6.3.0 /

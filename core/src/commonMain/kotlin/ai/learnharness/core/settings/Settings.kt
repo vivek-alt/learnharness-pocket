@@ -681,8 +681,35 @@ data class AppearanceSettings(
     val codeLigatures: Boolean? = null,
     /** Session names in CMU Serif (default true — today's look). */
     val sessionNameSerif: Boolean? = null,
+    /** Single-line monospace rows in the session sidebar. Default false. */
+    val compactSessionList: Boolean? = null,
+    /** Session transcript maximum width in rem (TRANSCRIPT_WIDTH_MIN_REM–
+     *  TRANSCRIPT_WIDTH_MAX_REM, even steps). Absent = Full (no cap). Caps
+     *  everything in the transcript, centered; narrow windows keep the
+     *  column's own margins. It is also the adapted question card's limit. */
+    val transcriptMaxWidth: Int? = null,
+    /** Native questions adapt the bottom region's width/layout while
+     *  expanded (wide content; question/answers side by side). Default true. */
+    val adaptiveQuestions: Boolean? = null,
     val mdRendering: MdRenderingSettings? = null,
 )
+
+/**
+ * Transcript width bounds (rem). The minimum is the default composer
+ * width; the slider's top step before Full is the maximum.
+ */
+const val TRANSCRIPT_WIDTH_MIN_REM = 46
+const val TRANSCRIPT_WIDTH_MAX_REM = 120
+const val TRANSCRIPT_WIDTH_STEP_REM = 2
+
+/** A valid stored transcript width: an even integer rem inside the bounds. */
+fun isTranscriptMaxWidth(value: Any?): Boolean {
+    val number = value as? Number ?: return false
+    val wide = number.toInt()
+    if (number.toDouble() != wide.toDouble()) return false
+    return wide in TRANSCRIPT_WIDTH_MIN_REM..TRANSCRIPT_WIDTH_MAX_REM &&
+        (wide - TRANSCRIPT_WIDTH_MIN_REM) % TRANSCRIPT_WIDTH_STEP_REM == 0
+}
 
 /**
  * Knowledge-graph settings — a strict dependency ladder (owner decision
@@ -836,6 +863,10 @@ val FACTORY_SETTINGS: FactorySettings = FactorySettings(
         proseFontSize = 16,
         codeLigatures = false,
         sessionNameSerif = true,
+        compactSessionList = false,
+        // null = Full (no transcript cap)
+        transcriptMaxWidth = null,
+        adaptiveQuestions = true,
         mdRendering = EffectiveMdRendering(headingWeight = 900, boldColor = null, italicColor = null),
     ),
     graph = ResolvedGraph(enabled = true, rendering = true, extractionChunkTokens = 4096L),
@@ -1193,6 +1224,13 @@ private fun sanitizeAppearance(raw: JsonObject): AppearanceSettings {
     }
     raw["codeLigatures"].elementBool()?.let { out = out.copy(codeLigatures = it) }
     raw["sessionNameSerif"].elementBool()?.let { out = out.copy(sessionNameSerif = it) }
+    raw["compactSessionList"].elementBool()?.let { out = out.copy(compactSessionList = it) }
+    // Invalid widths drop on read (= Full); the PUT parser rejects them.
+    val transcriptWidth = raw["transcriptMaxWidth"].elementNum()
+    if (transcriptWidth != null && isTranscriptMaxWidth(transcriptWidth)) {
+        out = out.copy(transcriptMaxWidth = transcriptWidth.toInt())
+    }
+    raw["adaptiveQuestions"].elementBool()?.let { out = out.copy(adaptiveQuestions = it) }
     if (raw.containsKey("mdRendering")) {
         out = out.copy(mdRendering = sanitizeMdRendering(raw["mdRendering"]))
     }

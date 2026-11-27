@@ -43,7 +43,7 @@ Full plan: [`../ANDROID_PORT_PLAN.md`](../ANDROID_PORT_PLAN.md).
 | Phase 10 platform integrations (batch A) | ✅ notification channel + backgrounded turn-complete notification (POST_NOTIFICATIONS runtime request); ✅ biometric app lock (platform BiometricPrompt + Keystore-backed auth-required key, settings switch, fails open without hardware); ✅ dictation (`SpeechRecognizer`) + read-aloud (`TextToSpeech`) in the chat composer/messages |
 | Phase 10 batch B — durable background jobs | ✅ WorkManager vehicle for every sub-agent job (`platform/BackgroundJobs.kt`): unique work per job id, `CONNECTED` constraint, dataSync foreground promotion for long runs, completion notification with a chat deep-link, startup re-enqueue of unfinished records. Process-scoped composition root (`LearnHarnessApplication`) so a worker can run with no activity. `INTERNET` permission added (it was missing entirely). |
 | Phase 10 batch B — import | ✅ share/OCR (`ShareIntentImporter` + ML Kit) and PDF text (`AndroidPdfExtractor`, PDFBox-Android) behind `ShareImport`; manifest share-target filters still to wire |
-| Ported core test suites | ✅ **972 cases green** across 90 classes (Gradle `:core:jvmTest`, 0 failures) — full `commonTest` suite: core domain, graph, plan, question, practice, compaction, citations, export, themes, render, costs, settings, services, providers, tools, keys, search/web, call-ids, job vehicle, FSRS + review controller |
+| Ported core test suites | ✅ **975 cases green** across 90 classes (Gradle `:core:jvmTest`, 0 failures) — full `commonTest` suite: core domain, graph, plan, question, practice, compaction, citations, export, themes, render, costs, settings, services, providers, tools, keys, search/web, call-ids, job vehicle, FSRS + review controller |
 
 ## Decisions (locked)
 
@@ -83,12 +83,12 @@ android/
 
 ```bash
 cd android
-./gradlew :core:jvmTest                 # 972 tests, 0 failures
+./gradlew :core:jvmTest                 # 975 tests, 0 failures
 ./gradlew :composeApp:assembleDebug     # builds the debug APK
 ```
 
 Verified with Gradle 8.11.1, JDK 21 and Android SDK 35:
-`:core:jvmTest` → **972 tests / 90 classes, 0 failures (4 documented skips)**;
+`:core:jvmTest` → **975 tests / 90 classes, 0 failures (4 documented skips)**;
 `:composeApp:assembleDebug` → **BUILD SUCCESSFUL**, APK at
 `composeApp/build/outputs/apk/debug/composeApp-debug.apk` (**73 MB universal
 debug** — the bundled ML Kit OCR pipeline is ~11 MB per ABI plus PDFBox; per-ABI
@@ -127,7 +127,7 @@ them instead of building its own. WorkManager can start `JobWorker` with no
 activity on screen, so a second runtime instance would mean a second liveness
 registry and two loops on one job record.
 
-The pure `commonTest` port is complete (**972 cases, 90 classes**, including
+The pure `commonTest` port is complete (**975 cases, 90 classes**, including
 the Lacan call-id uniquifier, `sessionCoverage`, thinking blocks, the
 side-chat/provider usage seams, the job-vehicle seam, and the FSRS-6 scheduler
 and review controller). The

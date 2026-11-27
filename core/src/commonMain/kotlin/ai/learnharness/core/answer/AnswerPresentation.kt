@@ -3,14 +3,48 @@ package ai.learnharness.core.answer
 import ai.learnharness.core.export.repairMathForDisplay
 import ai.learnharness.core.question.QuestionAnswerData
 import ai.learnharness.core.question.QuestionKind
+import ai.learnharness.core.question.displayedOptionLetter
 import ai.learnharness.core.question.normalizeOptions
+import ai.learnharness.core.question.optionLetterAt
 import ai.learnharness.core.serial.arr
+import ai.learnharness.core.serial.bool
 import ai.learnharness.core.serial.nested
 import ai.learnharness.core.serial.str
 import ai.learnharness.core.toolparts.parseAskInput
 import ai.learnharness.core.toolparts.parseExplainInput
 import ai.learnharness.core.toolparts.parseQuizInput
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+
+/** Read-only lettering for the transcript and the side-chat lesson view.
+ *  Older rows already have their display indices; the call only verifies
+ *  eligibility. Never shuffle again or synthesize a model-result mapping. */
+fun answeredOptionLetters(answer: QuestionAnswerData, input: JsonElement?): Map<Int, String> {
+    val letters = mutableMapOf<Int, String>()
+    val options = answer.options
+    if (answer.dismissed == true || options.isNullOrEmpty()) return letters
+    val order = answer.optionOrder
+    if (order != null) {
+        for (option in options) {
+            displayedOptionLetter(order, option.index)?.let { letters[option.index] = it }
+        }
+        return letters
+    }
+    if (optionLetterAt(options.size) == null) return letters
+    if (options.withIndex().any { (i, option) -> option.index != i + 1 }) return letters
+    val source = when (answer.kind) {
+        QuestionKind.QUIZ -> parseQuizInput(input)
+        QuestionKind.ASK -> parseAskInput(input)
+        else -> null
+    } ?: return letters
+    if (source.bool("multiSelect") == true) return letters
+    val sourceOptions = source.nested("options") as? JsonArray
+    if (sourceOptions == null || sourceOptions.size != options.size) return letters
+    for (option in options) {
+        optionLetterAt(option.index)?.let { letters[option.index] = it }
+    }
+    return letters
+}
 
 /**
  * Read-only provenance for historical question cards. Port of

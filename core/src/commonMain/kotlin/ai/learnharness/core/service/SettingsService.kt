@@ -30,7 +30,10 @@ import ai.learnharness.core.settings.ModelsSettings
 import ai.learnharness.core.settings.RoleModelOverride
 import ai.learnharness.core.settings.SearchEngineId
 import ai.learnharness.core.settings.SearchSettings
+import ai.learnharness.core.settings.TRANSCRIPT_WIDTH_MAX_REM
+import ai.learnharness.core.settings.TRANSCRIPT_WIDTH_MIN_REM
 import ai.learnharness.core.settings.isHexColor
+import ai.learnharness.core.settings.isTranscriptMaxWidth
 import ai.learnharness.core.theme.AppearanceColorOverrides
 import ai.learnharness.core.theme.COLOR_OVERRIDE_KEYS
 import ai.learnharness.core.theme.isThemeId
@@ -383,6 +386,24 @@ fun parseAppearanceSettingsBody(body: JsonElement?): SettingsBodyResult<Appearan
     if (raw.containsKey("sessionNameSerif")) {
         val value = raw["sessionNameSerif"].elementBool() ?: return invalid("sessionNameSerif must be a boolean")
         settings = settings.copy(sessionNameSerif = value)
+    }
+    if (raw.containsKey("compactSessionList")) {
+        val value = raw["compactSessionList"].elementBool() ?: return invalid("compactSessionList must be a boolean")
+        settings = settings.copy(compactSessionList = value)
+    }
+    if (raw.containsKey("transcriptMaxWidth")) {
+        val value = raw["transcriptMaxWidth"].elementNum()
+        if (value == null || !isTranscriptMaxWidth(value)) {
+            return invalid(
+                "transcriptMaxWidth must be an even integer between $TRANSCRIPT_WIDTH_MIN_REM and " +
+                    "$TRANSCRIPT_WIDTH_MAX_REM (rem); omit it for Full",
+            )
+        }
+        settings = settings.copy(transcriptMaxWidth = value.toInt())
+    }
+    if (raw.containsKey("adaptiveQuestions")) {
+        val value = raw["adaptiveQuestions"].elementBool() ?: return invalid("adaptiveQuestions must be a boolean")
+        settings = settings.copy(adaptiveQuestions = value)
     }
     if (raw.containsKey("mdRendering")) {
         val md = asRecord(raw["mdRendering"]) ?: return invalid("mdRendering must be an object")

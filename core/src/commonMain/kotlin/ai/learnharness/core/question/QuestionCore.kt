@@ -443,6 +443,9 @@ data class OptionAnswer(
     val label: String,
     val value: String,
     val index: Int, // 1-based display index
+    /** Compact projection only: the displayed letter, when the answer was
+     *  lettered. Absent on records and on unlettered questions. */
+    val letter: String? = null,
 )
 
 /** Snapshot of one displayed option for answer rendering (the TS anonymous
@@ -486,6 +489,9 @@ enum class QuestionMode {
     TEXT,
 }
 
+/** Displayed letter → one-based position in the authored options array. */
+typealias OptionOrder = Map<String, Int>
+
 /** Full question data — stored in the `lh_question` custom entry. */
 @Serializable
 data class QuestionData(
@@ -501,6 +507,7 @@ data class QuestionData(
     val mode: QuestionMode,
     /** display order (post-shuffle) */
     val options: List<QuizOption>,
+    val optionOrder: OptionOrder? = null,
     /** quiz only. NEVER send to the client before answering: */
     val correctIndices: List<Int>? = null,
     /** explain only. NEVER send to the client before answering: */
@@ -532,6 +539,8 @@ data class QuestionAnswerData(
     val questionText: String,
     /** snapshot for rendering */
     val options: List<OptionSnapshot>? = null,
+    /** snapshot; absent on older or unlettered answers */
+    val optionOrder: OptionOrder? = null,
     val dontKnow: Boolean,
     val answers: List<OptionAnswer>,
     /** ask: "Other" free text */
@@ -661,7 +670,12 @@ fun toggleOther(mode: SelectMode, sel: DockSelection): DockSelection {
 
 // ─── options ────────────────────────────────────────────────────────────────
 
-fun normalizeOptions(options: JsonElement?): List<QuizOption> {
+fun normalizeOptions(options: JsonElement?): List<QuizOption> =
+    normalizeWithPositions(options).map { it.option }
+
+private class PositionedOption(val option: QuizOption, val position: Int)
+
+private fun normalizeWithPositions(options: JsonElement?): List<PositionedOption> {
     val seen = mutableSetOf<String>()
     // The persisted tool call can carry GLM's string-encoded options —
     // parseOptionsIfString is the same coercion the server's
@@ -669,17 +683,21 @@ fun normalizeOptions(options: JsonElement?): List<QuizOption> {
     val coerced = parseOptionsIfString(options)
     val list = coerced as? JsonArray ?: emptyList()
     return list
-        .map { option ->
+        .mapIndexed { i, option ->
             // TS would throw on a missing label; the Kotlin port degrades to
             // an empty label, which the filter below drops.
             val label = option.str("label").orEmpty().trim()
-            QuizOption(
-                label = label,
-                value = option.str("value")?.trim().orEmpty().ifEmpty { label },
-                description = option.str("description")?.trim()?.takeIf { it.isNotEmpty() },
+            PositionedOption(
+                option = QuizOption(
+                    label = label,
+                    value = option.str("value")?.trim().orEmpty().ifEmpty { label },
+                    description = option.str("description")?.trim()?.takeIf { it.isNotEmpty() },
+                ),
+                position = i + 1,
             )
         }
-        .filter { option ->
+        .filter { positioned ->
+            val option = positioned.option
             if (option.label.isEmpty()) return@filter false
             if (seen.contains(option.value)) {
                 throw IllegalArgumentException("duplicate option value \"${option.value}\"")
@@ -722,6 +740,46 @@ fun shuffleOptions(options: List<QuizOption>, rand: () -> Double = { Random.next
         out[j] = a
     }
     return out
+}
+
+private const val OPTION_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+/** The options as the dock renders them, plus the letter mapping when the
+ *  question is lettered. */
+data class QuestionDisplayOptions(
+    val options: List<QuizOption>,
+    val optionOrder: OptionOrder? = null,
+)
+
+/** Shared by the pending dock and the open side-chat snapshot. Only
+ *  quizzes shuffle; keep the shuffle seed and grading keys unchanged. */
+fun questionDisplayOptions(
+    raw: JsonElement?,
+    kind: String,
+    multi: Boolean,
+    toolCallId: String,
+): QuestionDisplayOptions {
+    val authored = normalizeWithPositions(raw)
+    val options = authored.map { it.option }
+    val displayed = if (kind == "quiz") shuffleOptions(options, seededRandom(toolCallId)) else options
+    if (kind == "explain" || multi || displayed.isEmpty() || displayed.size > OPTION_LETTERS.length) {
+        return QuestionDisplayOptions(displayed)
+    }
+    val positions = authored.associate { it.option to it.position }
+    val order = displayed.mapIndexed { i, option ->
+        OPTION_LETTERS[i].toString() to (positions[option] ?: (i + 1))
+    }.toMap()
+    return QuestionDisplayOptions(displayed, order)
+}
+
+fun optionLetterAt(displayIndex: Int): String? =
+    if (displayIndex < 1 || displayIndex > OPTION_LETTERS.length) null
+    else OPTION_LETTERS[displayIndex - 1].toString()
+
+/** Resolve a letter from a mapping. Compact results only use the saved map. */
+fun displayedOptionLetter(order: OptionOrder?, displayIndex: Int): String? {
+    val letter = optionLetterAt(displayIndex) ?: return null
+    return if (order != null && order.containsKey(letter)) letter else null
 }
 
 // ─── quiz grading ───────────────────────────────────────────────────────────
@@ -826,6 +884,7 @@ fun buildAnswer(qd: QuestionData, req: AnswerRequest, tool: String? = null): Que
         questionType = qd.questionType,
         questionText = qd.question,
         options = qd.options.mapIndexed { i, o -> OptionSnapshot(index = i + 1, label = o.label) },
+        optionOrder = qd.optionOrder,
         dontKnow = req.dontKnow == true,
         answers = emptyList(),
         thinking = req.thinking?.trim()?.takeIf { it.isNotEmpty() },
@@ -925,8 +984,16 @@ fun compactAnswerForModel(ad: QuestionAnswerData): QuestionAnswerData {
     return QuestionAnswerData(
         kind = ad.kind,
         questionText = ad.questionText,
+        optionOrder = ad.optionOrder,
         dontKnow = ad.dontKnow,
-        answers = ad.answers.map { a -> OptionAnswer(label = a.label, value = a.value, index = a.index) },
+        answers = ad.answers.map { a ->
+            OptionAnswer(
+                label = a.label,
+                value = a.value,
+                index = a.index,
+                letter = displayedOptionLetter(ad.optionOrder, a.index),
+            )
+        },
         other = ad.other?.takeIf { it.isNotEmpty() }?.let { expandCitationsForModel(it) },
         text = ad.text?.takeIf { it.isNotEmpty() }?.let { expandCitationsForModel(it) },
         // Two DISTINCT thinking channels, clearly keyed so the model never

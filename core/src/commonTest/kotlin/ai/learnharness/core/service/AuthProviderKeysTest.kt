@@ -70,6 +70,7 @@ class AuthProviderKeysTest {
         Triple("qwen-token-plan", "QWEN_TOKEN_PLAN_API_KEY", "Qwen Token Plan"),
         Triple("qwen-token-plan-cn", "QWEN_TOKEN_PLAN_CN_API_KEY", "Qwen Token Plan CN"),
         Triple("qwen-token-plan-individual", "QWEN_TOKEN_PLAN_API_KEY", "Qwen Token Plan Individual"),
+        Triple("qwen-token-plan-individual-cn", "QWEN_TOKEN_PLAN_CN_API_KEY", "Qwen Token Plan Individual CN"),
         Triple("radius", "RADIUS_API_KEY", "Radius"),
         Triple("together", "TOGETHER_API_KEY", "Together"),
         Triple("typesafe", "TYPESAFE_API_KEY", "TypeSafe"),

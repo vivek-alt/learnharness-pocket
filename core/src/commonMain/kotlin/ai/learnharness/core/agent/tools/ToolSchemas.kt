@@ -84,7 +84,7 @@ private val askOptionSchema: JsonElement = objectSchema(
 /** The base property map, reused by the teach object and display schemas. */
 private val quizInputBaseProperties: Map<String, JsonElement> = linkedMapOf(
     "question" to stringProp(
-        "The single quiz question to ask. ONE question per turn: ask, then end your turn — the answer determines the next question.",
+        "The single quiz question to ask.",
     ),
     "options" to arrayProp(
         items = quizOptionSchema,
@@ -137,9 +137,8 @@ private val predictCheckType: JsonElement = buildJsonObject {
     put(
         "description",
         "REQUIRED — the question's role in the teaching cycle, as a bare word (no quotes): predict = posed BEFORE " +
-            "you teach the step (its own turn; the learner answers, then your teaching resolves it — arrives open, never " +
-            "collapsed); check = posed AFTER the step's teaching is complete (arrives collapsed behind the Check your " +
-            "understanding reveal). ONE question per turn either way.",
+            "you teach the step (arrives open, never collapsed); check = posed AFTER the step's teaching is complete " +
+            "(arrives collapsed behind the Check your understanding reveal).",
     )
 }
 
@@ -180,7 +179,7 @@ val quizDisplayInputSchema: JsonElement = objectSchema(
 /** The shared explain authoring fields (explainInputBase). */
 private val explainInputBaseProperties: Map<String, JsonElement> = linkedMapOf(
     "question" to stringProp(
-        "The single question to ask. ONE question per turn: ask, then end your turn — the answer determines the next.",
+        "The single question to ask.",
     ),
     "correctAnswer" to stringProp(
         "REQUIRED. The full correct answer in your own words, reasoning included — COMMITTED before the learner " +
@@ -223,7 +222,7 @@ val askInputSchema: JsonElement = objectSchema(
     required = listOf("question"),
     properties = linkedMapOf(
         "question" to stringProp(
-            "The single question to ask the learner. ONE question per turn: ask, then end your turn — the answer determines the next question.",
+            "The single question to ask the learner.",
         ),
         "details" to stringProp("Optional extra context or instructions shown under the question."),
         "options" to arrayProp(
@@ -252,16 +251,16 @@ val probeDoneInputSchema: JsonElement = objectSchema(
                                 "The dependency strand (e.g. 'the derivative as a limit') — a name the plan can hang a node on.",
                             ),
                             "assessment" to stringProp(
-                                "Where his edge sits on this strand: the floor (what he reliably gets right), the ceiling (where it runs out), " +
-                                    "misconceptions found, and what the lesson should build from.",
+                                "Describe what the learner reliably reasons from (the floor) and where their reasoning runs out (the ceiling), " +
+                                    "as supported by the evidence. Include relevant misconceptions and distinguish untested bounds from observed gaps.",
                             ),
                         ),
                     ),
                     minItems = 1,
-                    description = "Every strand the planned lesson will depend on, each with your read of his edge on it.",
+                    description = "The strands the lesson depends on, with what the evidence shows and what still needs checking.",
                 ),
                 "summary" to stringProp(
-                    "Optional overall synthesis: his apparent goal and where the teaching should enter.",
+                    "Optional overall synthesis: the learner's goal and where teaching should start.",
                 ),
             ),
         ),

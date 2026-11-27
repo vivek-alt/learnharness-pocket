@@ -665,9 +665,43 @@ class QuestionToolsTest {
             for (banned in listOf("asymmetry", "distractor", "believable", "misconception")) {
                 assertFalse(d.lowercase().contains(banned), "$name description leaks craft: \"$banned\"")
             }
-            for (mechanical in listOf("GRADED", "ONE question per turn", "ask_user_question")) {
+            for (mechanical in listOf("GRADED", "ask_user_question")) {
                 assertTrue(d.contains(mechanical), "$name description lost mechanics: \"$mechanical\"")
             }
+        }
+    }
+
+    @Test
+    fun theLetterMappingSentenceIsDescribedForQuizProbeAndAsk() {
+        val quiz = teachQuizToolFor(planCtx("chat_x", FakeChatStore()))
+        val sentence = "When single-select options are lettered, the result’s `optionOrder` maps each displayed letter to " +
+            "its one-based position in your original `options` array, and each selected answer includes its displayed `letter`."
+        for ((name, tool) in listOf(
+            "teach quiz" to quiz,
+            "probe quiz" to probeQuizTool,
+            "ask" to askUserQuestionTool,
+        )) {
+            assertEquals(1, tool.description.split(sentence).size - 1, name)
+        }
+    }
+
+    @Test
+    fun blockingQuestionToolsNeverTellTheModelToWaitOrEndItsTurn() {
+        val store = FakeChatStore()
+        val legacy = Regex("pause until|wait for the answer|end your turn|one question per turn", RegexOption.IGNORE_CASE)
+        val tools = listOf(
+            askUserQuestionTool,
+            teachQuizToolFor(planCtx("chat_x", store)),
+            probeQuizTool,
+            teachExplainToolFor(planCtx("chat_x", store)),
+            probeExplainTool,
+        )
+        for (tool in tools) {
+            assertFalse(legacy.containsMatchIn(tool.description), "${tool.name} description tells the model to wait")
+            assertFalse(
+                legacy.containsMatchIn(tool.parameters.toString()),
+                "${tool.name} parameters tell the model to wait",
+            )
         }
     }
 

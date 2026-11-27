@@ -65,6 +65,10 @@ data class EffectiveAppearance(
     val proseFontSize: Int,
     val codeLigatures: Boolean,
     val sessionNameSerif: Boolean,
+    val compactSessionList: Boolean,
+    /** null = Full (no transcript cap). */
+    val transcriptMaxWidth: Int?,
+    val adaptiveQuestions: Boolean,
     val mdRendering: EffectiveMdRendering,
 )
 
@@ -254,6 +258,9 @@ fun resolveSettings(record: UserSettings?): EffectiveSettings {
             proseFontSize = appearance?.proseFontSize ?: factoryAppearance.proseFontSize,
             codeLigatures = appearance?.codeLigatures ?: factoryAppearance.codeLigatures,
             sessionNameSerif = appearance?.sessionNameSerif ?: factoryAppearance.sessionNameSerif,
+            compactSessionList = appearance?.compactSessionList ?: factoryAppearance.compactSessionList,
+            transcriptMaxWidth = appearance?.transcriptMaxWidth ?: factoryAppearance.transcriptMaxWidth,
+            adaptiveQuestions = appearance?.adaptiveQuestions ?: factoryAppearance.adaptiveQuestions,
             mdRendering = EffectiveMdRendering(
                 headingWeight = md?.headingWeight ?: factoryMd.headingWeight,
                 boldColor = md?.boldColor ?: factoryMd.boldColor,

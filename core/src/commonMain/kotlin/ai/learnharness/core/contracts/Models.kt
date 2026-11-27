@@ -85,6 +85,25 @@ data class ModelCatalogResponse(
     val providers: List<CatalogProvider> = emptyList(),
 )
 
+/** The manual-refresh outcome (`POST /api/models`). */
+enum class ModelCatalogRefreshOutcome {
+    @SerialName("updated")
+    UPDATED,
+
+    @SerialName("unchanged")
+    UNCHANGED,
+
+    @SerialName("no-providers")
+    NO_PROVIDERS,
+}
+
+/** `POST /api/models` response — the outcome plus the catalog as refetched. */
+@Serializable
+data class ModelCatalogRefreshResponse(
+    val outcome: ModelCatalogRefreshOutcome,
+    val catalog: ModelCatalogResponse,
+)
+
 /** One row of the providers surface. */
 @Serializable
 data class CatalogProvider(
