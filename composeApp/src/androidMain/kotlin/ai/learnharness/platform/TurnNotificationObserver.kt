@@ -37,11 +37,11 @@ class TurnNotificationObserver(
                 val chatId = (event.payload["chatId"] as? JsonPrimitive)?.contentOrNull ?: return
                 notifications.notifyTurnFinished(chatId, titleFor(chatId))
             }
-            // TODO(Phase 10): the jobs service has no dedicated completion
-            // event yet. When it lands, read the job/session id from the
-            // payload and use a per-job notification id instead of this
-            // generic fallback.
-            "jobs-changed" -> notifications.notifyJobFinished(null)
+            // Job completion is announced by the worker that ran it
+            // (platform/BackgroundJobs.kt) — it knows the job, the chat, and
+            // whether the app is backgrounded. `jobs-changed` stays silent
+            // here to avoid a duplicate, id-less notification.
+            else -> Unit
         }
     }
 }

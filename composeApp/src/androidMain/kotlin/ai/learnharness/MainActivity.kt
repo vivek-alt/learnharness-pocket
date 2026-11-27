@@ -22,16 +22,12 @@ import ai.learnharness.core.graph.getGraph
 import ai.learnharness.core.review.FsrsScheduler
 import ai.learnharness.core.serial.epochMillis
 import ai.learnharness.data.platform.AndroidPlatform
-import ai.learnharness.data.platform.createRuntime
 import ai.learnharness.platform.AndroidAppLock
 import ai.learnharness.platform.AndroidDictation
 import ai.learnharness.platform.AndroidSpeechOutput
 import ai.learnharness.platform.Notifications
 import ai.learnharness.platform.TurnNotificationObserver
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -55,9 +51,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
-        platform = AndroidPlatform(applicationContext)
-        runtimeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        runtime = platform.createRuntime(runtimeScope)
+        platform = (application as LearnHarnessApplication).platform
+        runtime = (application as LearnHarnessApplication).runtime
+        runtimeScope = (application as LearnHarnessApplication).scope
         pendingChatId.value = intent?.getStringExtra(Notifications.EXTRA_CHAT_ID)
 
         // Phase 10 platform services: notifications, dictation/TTS, lock.
@@ -82,10 +78,10 @@ class MainActivity : ComponentActivity() {
             clock = { epochMillis() },
         )
         runtimeScope.launch {
-            runtime.boot()
             // v1 seeding: every graph proposition enters the review queue as a
             // new FSRS card. Later merges are seeded on the next app start;
             // the extraction hook can call ensureCard live when it lands.
+            // (`runtime.boot()` is the process root's job — LearnHarnessApplication.)
             for (node in getGraph(platform.stores.graph).nodes) {
                 reviewController.ensureCard(node.id)
             }
@@ -135,8 +131,9 @@ class MainActivity : ComponentActivity() {
         if (::notificationObserver.isInitialized) notificationObserver.stop()
         if (::speech.isInitialized) speech.close()
         if (::dictation.isInitialized) dictation.close()
-        if (::runtimeScope.isInitialized) runtimeScope.cancel()
-        if (::platform.isInitialized) platform.stores.close()
+        // The runtime, stores and dispatcher are process-scoped
+        // (LearnHarnessApplication): closing them here would leave a restarted
+        // activity — or a running JobWorker — with a dead store graph.
         super.onDestroy()
     }
 }

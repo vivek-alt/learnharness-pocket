@@ -46,6 +46,19 @@ class Notifications(private val context: Context) {
                 setShowBadge(true)
             },
         )
+        // Foreground service channel for durable background jobs. LOW + no
+        // badge: the notification is an Android requirement for long work, not
+        // a nudge the learner should act on.
+        manager.createNotificationChannel(
+            NotificationChannel(
+                JOB_CHANNEL_ID,
+                "Background jobs",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = "Research, demos, figures and PDF reads that keep running while the app is away"
+                setShowBadge(false)
+            },
+        )
     }
 
     /** Backwards-compatible alias for the activity channel. */
@@ -77,17 +90,40 @@ class Notifications(private val context: Context) {
     }
 
     /**
-     * Background-job completion. The service band does not emit a dedicated
-     * job-finished event yet (Phase 10 gap), so the observer routes
-     * `jobs-changed` here; it stays generic until the payload carries an id.
+     * The ongoing notification a long-running [JobWorker] must post to stay
+     * alive past the ten-minute Worker limit. Plain and unclickable: the
+     * worker, not the learner, owns this one.
      */
-    fun notifyJobFinished(title: String?) {
+    fun jobForegroundNotification(label: String): android.app.Notification =
+        NotificationCompat.Builder(context, JOB_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle("LearnHarness")
+            .setContentText(label)
+            .setOngoing(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+
+    /** Post "a background job finished". No-op when permission is absent. */
+    fun notifyJobFinished(chatId: String, title: String?, detail: String = "A background job finished.") {
         if (!canPost()) return
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_CHAT_ID, chatId)
+        }
+        val pending = PendingIntent.getActivity(
+            context,
+            JOB_NOTIFICATION_ID,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(title?.takeIf { it.isNotBlank() } ?: "LearnHarness")
-            .setContentText("A background job finished.")
+            .setContentText(detail)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
             .setAutoCancel(true)
+            .setContentIntent(pending)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
         NotificationManagerCompat.from(context).notify(JOB_NOTIFICATION_ID, notification)
@@ -106,7 +142,9 @@ class Notifications(private val context: Context) {
 
     companion object {
         const val CHANNEL_ID = "learnharness.activity"
+        const val REVIEW_CHANNEL_ID = "learnharness.review"
+        const val JOB_CHANNEL_ID = "learnharness.jobs"
         const val EXTRA_CHAT_ID = "ai.learnharness.extra.CHAT_ID"
-        private const val JOB_NOTIFICATION_ID = 0x4A4F42
+        const val JOB_NOTIFICATION_ID = 0x4A4F42
     }
 }

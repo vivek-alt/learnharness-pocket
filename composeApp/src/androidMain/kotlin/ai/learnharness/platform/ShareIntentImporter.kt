@@ -28,10 +28,10 @@ sealed interface ShareImportPreparation {
  * Content URIs never leave the platform layer: each stream is copied into
  * app-private storage, then converted to text:
  *
- *  - `text/*`        → the shared text itself (or the file, UTF-8)
+ *  - `text/…`        → the shared text itself (or the file, UTF-8)
  *  - `application/pdf` → the pure `Pdfs` seam (PdfBox-Android, page-marked
  *                        Markdown, the same shape the research tools read)
- *  - `image/*`       → ML Kit on-device text recognition (bundled model)
+ *  - `image/…`       → ML Kit on-device text recognition (bundled model)
  *
  * The caller shows the returned draft in the notes-import dialog before any
  * extraction spend. Nothing here mutates the graph behind the learner's back.

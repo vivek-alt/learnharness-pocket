@@ -349,6 +349,70 @@ casts (and a local `stringOrNull` helper). `CoverageTest` pins the behavior.
   view cancellation, settlement termination, TTL reset/exemption, owner fences,
   and the settlement-event successor race.
 
+## Phase 8 / batch B — durable job vehicle (WorkManager)
+
+- **Seam:** `JobDispatch.schedule` (`agent/subagents/JobDispatch.kt`) is the
+  vehicle slot the reference does not have. `JobRunner.spawn`'s default now
+  consults it: installed → the durable scheduler runs the job; absent → the
+  reference's `scope.launch { runJob }`. `JobDispatchTest` pins both paths.
+  The runner (loop, record writes, steer, liveness, sweep) is untouched — the
+  vehicle and the work stay separate concerns.
+- **Android vehicle:** `platform/BackgroundJobs.kt` — `JobWorker` runs
+  `JobRunner.runJob(jobId)`; `BackgroundJobs.enqueue` installs one unique
+  `OneTimeWorkRequest` per job id (`KEEP`, so re-dispatch and the recovery
+  sweep are idempotent). Dispatch input is NOT carried in worker `Data`: the
+  record is authoritative (`createJob` saves input before spawn,
+  `Runner.resolveInput` falls back to the record, then to the assistant tool
+  call), so a worker started after a process kill reconstructs the same run.
+- **Process root:** `LearnHarnessApplication` now owns `AndroidPlatform`,
+  `HarnessRuntime` and the turn-dispatcher scope. `MainActivity` reads them and
+  no longer closes stores in `onDestroy` — a `JobWorker` can outlive the
+  activity, and two runtimes in one process would mean two liveness registries
+  racing on one job record.
+- **Startup recovery:** the Application boots the runtime, then (off the turn
+  dispatcher) runs `BackgroundJobs.recover` + the ported `recoverStaleJobs`.
+  `setJobRespawn` is rebound to the WorkManager enqueue so the sweep's respawn
+  path is durable too. Both are idempotent; the core sweep's liveness gate is
+  what prevents a double run.
+- **Long runs:** `JobWorker` calls `setForeground` with a `dataSync`
+  `ForegroundInfo`, which is what lifts the ten-minute Worker limit. Android
+  12+ can refuse a background FGS start; the call is wrapped in `runCatching`
+  so the job still runs inline instead of crashing (it merely loses the
+  long-run guarantee). Requires `FOREGROUND_SERVICE` +
+  `FOREGROUND_SERVICE_DATA_SYNC` and the merged `SystemForegroundService`
+  node with `android:foregroundServiceType="dataSync"` — all added.
+- **Deviation — network constraint:** the request requires
+  `NetworkType.CONNECTED`, so an offline dispatch is deferred rather than
+  failed. Every job kind makes model calls, so the reference's behavior offline
+  is a guaranteed failure the teacher must read; deferral is strictly better.
+  Revisit if offline/on-device models land.
+- **Deviation — completion notification ownership:** job completion is posted
+  by the worker (real chat id, deep link, backgrounded check via
+  `ProcessLifecycleOwner`), not by `TurnNotificationObserver`'s old generic
+  `jobs-changed` branch, which is now silent. Dedicated `learnharness.jobs`
+  LOW channel added for the foreground notification.
+- **Bug fixed:** the manifest had **no `INTERNET` permission** at all —
+  provider SSE calls and web tools could never have worked on device. Added
+  (WorkManager's own manifest supplies `ACCESS_NETWORK_STATE`).
+- **Unexpected-throw path:** `runJob` is contracted never to throw; if it does,
+  the worker writes `status=error` + a pending `failure` delivery and delivers
+  the reference's failure steer, so the lesson resumes with an honest refusal
+  instead of hanging.
+- **Verified:** compile + unit tests only. Nothing here has run on a device or
+  emulator: WorkManager scheduling, the FGS promotion, and process-death
+  resumption still need an on-device pass (kill the app mid-research, reopen,
+  confirm the steer lands).
+- **Build was red before this slice:** `ShareIntentImporter.kt` (written by the
+  previous session) carried the nested-comment trap — its KDoc listed
+  `text/*` and `image/*`, so the `/*` opened a nested block comment and the
+  file ended unclosed (`Syntax error: Unclosed comment` at EOF, the only
+  `:composeApp` error). Spelled `text/…` / `image/…` now. The first real
+  Gradle run of batch B is what caught it; no compile claim had been made
+  against that file.
+- **APK size:** the universal debug build is 73 MB (ML Kit OCR `.so` ≈ 11 MB
+  × 4 ABIs + PDFBox). Phase 11 owns per-ABI splits / `abiFilters`; noted so
+  the size jump from the old 19 MB figure is not mistaken for a regression.
+
 ## FSRS (new v1 feature)
 
 - `review/Fsrs.kt` implements **FSRS-6** (21 weights, py-fsrs 6.3.0 /

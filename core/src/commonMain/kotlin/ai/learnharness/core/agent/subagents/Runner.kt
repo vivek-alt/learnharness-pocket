@@ -168,9 +168,17 @@ interface JobRunner {
     /**
      * The exact `JobToolContext.spawn: (JobRecord, JsonElement) -> Unit` seam:
      * fire-and-forget launch of [runJob].
+     *
+     * The VEHICLE is platform-owned ([JobDispatch]): when the composition root
+     * installs a durable scheduler (Android WorkManager) every dispatch is
+     * handed to it; otherwise this stays the reference's in-process coroutine.
+     * The runner itself — the loop, the record writes, the steer — is shared.
      */
     fun spawn(scope: CoroutineScope): (JobRecord, JsonElement) -> Unit =
-        { job, input -> scope.launch { runJob(job.id, input) } }
+        { job, input ->
+            val scheduler = JobDispatch.schedule
+            if (scheduler != null) scheduler(job.id) else scope.launch { runJob(job.id, input) }
+        }
 }
 
 /**

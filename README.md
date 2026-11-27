@@ -41,7 +41,9 @@ Full plan: [`../ANDROID_PORT_PLAN.md`](../ANDROID_PORT_PLAN.md).
 | Room persistence bridge | ✅ `LearnHarnessStores.createRuntime(engineFactory, scope)` (Gradle-only build) |
 | Compose UI | 🟡 session list + rename/delete + streaming chat + composer + provider setup + settings + question dock + practice dock + plan dialog + graph canvas (pan/zoom) + **spaced-repetition review queue** |
 | Phase 10 platform integrations (batch A) | ✅ notification channel + backgrounded turn-complete notification (POST_NOTIFICATIONS runtime request); ✅ biometric app lock (platform BiometricPrompt + Keystore-backed auth-required key, settings switch, fails open without hardware); ✅ dictation (`SpeechRecognizer`) + read-aloud (`TextToSpeech`) in the chat composer/messages |
-| Ported core test suites | ✅ **969 cases green** across 89 classes (Gradle `:core:jvmTest`, 0 failures) — full `commonTest` suite: core domain, graph, plan, question, practice, compaction, citations, export, themes, render, costs, settings, services, providers, tools, keys, search/web, call-ids, FSRS + review controller |
+| Phase 10 batch B — durable background jobs | ✅ WorkManager vehicle for every sub-agent job (`platform/BackgroundJobs.kt`): unique work per job id, `CONNECTED` constraint, dataSync foreground promotion for long runs, completion notification with a chat deep-link, startup re-enqueue of unfinished records. Process-scoped composition root (`LearnHarnessApplication`) so a worker can run with no activity. `INTERNET` permission added (it was missing entirely). |
+| Phase 10 batch B — import | ✅ share/OCR (`ShareIntentImporter` + ML Kit) and PDF text (`AndroidPdfExtractor`, PDFBox-Android) behind `ShareImport`; manifest share-target filters still to wire |
+| Ported core test suites | ✅ **972 cases green** across 90 classes (Gradle `:core:jvmTest`, 0 failures) — full `commonTest` suite: core domain, graph, plan, question, practice, compaction, citations, export, themes, render, costs, settings, services, providers, tools, keys, search/web, call-ids, job vehicle, FSRS + review controller |
 
 ## Decisions (locked)
 
@@ -81,14 +83,16 @@ android/
 
 ```bash
 cd android
-./gradlew :core:jvmTest                 # 969 tests, 0 failures
+./gradlew :core:jvmTest                 # 972 tests, 0 failures
 ./gradlew :composeApp:assembleDebug     # builds the debug APK
 ```
 
 Verified with Gradle 8.11.1, JDK 21 and Android SDK 35:
-`:core:jvmTest` → **969 tests / 89 classes, 0 failures**;
+`:core:jvmTest` → **972 tests / 90 classes, 0 failures (4 documented skips)**;
 `:composeApp:assembleDebug` → **BUILD SUCCESSFUL**, APK at
-`composeApp/build/outputs/apk/debug/composeApp-debug.apk` (~19.4 MB).
+`composeApp/build/outputs/apk/debug/composeApp-debug.apk` (**73 MB universal
+debug** — the bundled ML Kit OCR pipeline is ~11 MB per ABI plus PDFBox; per-ABI
+APK splits are a Phase 11 trim item, not a debug-build concern).
 
 Or run the `composeApp` configuration from Android Studio on an API 26+ device/emulator.
 
@@ -109,13 +113,24 @@ empty ones dropped, joined with `\n\n---\n\n`.
 
 1. Compose UI screens (plan Phase 9): plan view, graph canvas, question docks,
    practice dock, full settings.
-2. Platform integrations (Phase 10): remaining pieces are WorkManager-backed
-   background jobs, SAF/share-sheet import, and camera→OCR. Speech/TTS,
-   notifications, and the biometric lock landed in batch A.
+2. Platform integrations (Phase 10): remaining pieces are the share-target
+   manifest filters (the importer itself is written), the camera/gallery picker
+   entry point for OCR import, and the home-screen review widget (deferred to
+   v1.1). Speech/TTS, notifications, biometric lock, and the WorkManager job
+   vehicle landed in batches A and B.
 
-The pure `commonTest` port is complete (**969 cases, 89 classes**, including
+## Process root
+
+`LearnHarnessApplication` owns the `AndroidPlatform`, the `HarnessRuntime` and
+the single turn dispatcher for the life of the process; `MainActivity` reads
+them instead of building its own. WorkManager can start `JobWorker` with no
+activity on screen, so a second runtime instance would mean a second liveness
+registry and two loops on one job record.
+
+The pure `commonTest` port is complete (**972 cases, 90 classes**, including
 the Lacan call-id uniquifier, `sessionCoverage`, thinking blocks, the
-side-chat/provider usage seams, and the FSRS-6 scheduler + review controller). The
+side-chat/provider usage seams, the job-vehicle seam, and the FSRS-6 scheduler
+and review controller). The
 `chat-flow` scripted lesson groups and `question-core` schema pins remain
 blocked on the provider tool-schema band (`AgentTool.parameters`); the pre-turn
 gates and in-process practice/teach flows are ported. The Android app builds
