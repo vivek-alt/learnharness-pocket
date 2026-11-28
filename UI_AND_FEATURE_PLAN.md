@@ -296,9 +296,9 @@ Each phase is a commit-sized slice with a test story. Estimates assume one focus
 session per phase. The exhaustive per-capability matrix lives in
 [`FEATURE_GAP_AUDIT.md`](FEATURE_GAP_AUDIT.md).
 
-### Phase 0 — Transcript rendering · ~2 sessions
+### Phase 0 — Transcript rendering · **landed**
 
-The lesson body is markdown; today it renders as plain `Text()`.
+The lesson body is markdown; it rendered as plain `Text()` until this slice.
 
 1. `ui/Markdown.kt`: paragraphs, headings, lists, quotes, emphasis, inline code,
    fenced code (language label, copy), rules, links.
@@ -308,6 +308,14 @@ The lesson body is markdown; today it renders as plain `Text()`.
    sheet; keep a graceful placeholder on decode failure.
 4. Acceptance: the reference's own lesson fixtures render with headings, lists,
    code and math; a 4k-word lesson scrolls at 60fps.
+
+**Shipped**: `ui/md/MarkdownModel.kt` (parser: headings, nested lists, quotes,
+fenced code, tables + alignment, rules, images, inline/display math),
+`ui/md/Tex.kt` (Unicode fallback for TeX), `ui/md/Markdown.kt` (renderer with
+copy affordances and clickable links), `ui/Images.kt` + Android decoder
+(downsampled decode, full-screen pinch-zoom). Wired into teacher prose, user
+bubbles, question and practice text. `MarkdownParseTest` pins 16 cases.
+Open: syntax highlighting, mermaid, HTML, footnotes.
 
 ### Phase 1 — Connections (providers & keys) · ~1 session
 

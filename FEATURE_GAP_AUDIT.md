@@ -12,26 +12,23 @@ between those two numbers.
 
 ---
 
-## 0. New finding — content rendering is missing entirely
+## 0. Content rendering — **landed** (was the biggest gap)
 
-This is the single most visible gap and it was under-stated in
-`UI_AND_FEATURE_PLAN.md`: the transcript renders `part.text` as **plain
-`Text()`**. There is no markdown, math or code rendering anywhere in
-`composeApp` (verified: no `Markdown`/`MathDelims`/LaTeX reference in the UI).
+Previously the transcript rendered `part.text` as plain `Text()`. Now:
 
 | Capability | Reference | Android |
 |---|---|---|
-| Inline markdown (bold/italic/inline code/links) | `components/md-blocks.tsx`, `host-markdown.tsx` | ❌ |
-| Block markdown (headings, lists, quotes, rules, tables) | same | ❌ |
-| Fenced code blocks (language label, copy) | `md-blocks.tsx` + `rich-code-blocks` plugin | ❌ |
-| LaTeX math, inline + display | `components/transcript-math.ts`, `latex-glyph.tsx`, `export/MathDelims.kt` ported | ❌ |
-| Mermaid diagrams | `mermaid-render.ts` | ❌ |
-| Learner/assistant images | `submitted-images.tsx`, `image-card.tsx`, `svg-image.tsx` | 🟡 placeholder card only (`part.image` is base64 on the view) |
-| "Answer presentation" normalisation | `answer-presentation.ts` ported | ❌ unused by UI |
-| Copy/select text, code copy | `selection-actions.ts`, `selection-toolbar.tsx` | 🟡 platform selection only |
+| Inline markdown (bold/italic/strike/inline code/links) | `md-blocks.tsx` | ✅ clickable links (`LinkAnnotation`) |
+| Block markdown (headings, lists, quotes, rules, tables) | same | ✅ incl. nested list levels + table alignment |
+| Fenced code blocks (language label, copy) | `md-blocks.tsx` | ✅ (no syntax highlighting) |
+| LaTeX math, inline + display | KaTeX | 🟡 readable Unicode fallback (not typeset) |
+| Learner/assistant images | `image-card.tsx`, `submitted-images.tsx` | ✅ decoded + pinch-zoom overlay |
+| Answer presentation normalisation | `answer-presentation.ts` ported | ❌ still unused by UI |
+| Mermaid | `mermaid-render.ts` | ❌ (plain text) |
 
-Consequence: a lesson that is written as structured markdown reads as one
-paragraph wall. Fix this before adding more chrome.
+Limits to close later: no syntax highlighting, no mermaid, no HTML, no
+reference-style links/footnotes, list items are single-paragraph, table columns
+are fixed-width.
 
 ---
 

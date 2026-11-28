@@ -4,6 +4,7 @@ import ai.learnharness.core.question.AnswerRequest
 import ai.learnharness.core.question.QuestionData
 import ai.learnharness.core.question.QuestionKind
 import ai.learnharness.core.question.QuestionMode
+import ai.learnharness.ui.md.MarkdownText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -126,9 +127,9 @@ fun QuestionDock(
                 LhPill("choose all", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Text(question.question, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        MarkdownText(question.question, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
         question.context?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            MarkdownText(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         if (question.options.isNotEmpty()) {
@@ -177,7 +178,7 @@ fun QuestionDock(
                         )
                     }
                     Spacer(Modifier.width(12.dp))
-                    Text(option.label, style = MaterialTheme.typography.bodyLarge)
+                    MarkdownText(option.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 }
             }
             if (question.kind == QuestionKind.ASK) {
@@ -276,7 +277,7 @@ fun PracticeDock(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Text(statement, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        MarkdownText(statement, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
         LhTextField(
             thinking,
             { thinking = it },

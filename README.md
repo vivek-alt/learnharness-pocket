@@ -26,6 +26,8 @@ A phone-first Compose UI on top of that core:
 - **Predictive back** through a real route stack (the gesture pops a screen
   instead of minimising the app), 44dp targets, edge-to-edge insets, IME-aware
   composer.
+- **Rendered lessons**: markdown (headings, lists, quotes, tables, code fences with
+  copy), inline/display math (Unicode fallback), images with pinch-zoom.
 - **Home** with lesson search, long-press actions, review queue and graph tabs;
   **chat** with question/practice docks, plan sheet, read-aloud and turn abort;
   **settings** hub with appearance, agent/tools, providers, security, about; a

@@ -31,8 +31,13 @@ the exact follow-up.
    `res/drawable/ic_launcher_foreground.xml` (66dp safe zone) and
    `ic_launcher_monochrome.xml`; keep the three in sync.
 7. **Provider surface is the custom OpenAI-compatible endpoint only** right
-   now; the desktop Keys table (33 providers + tool keys) is Phase 1 of
-   `UI_AND_FEATURE_PLAN.md`.
+   now; the desktop Keys table (37 providers + 6 tool keys, already present in
+   `core/service/Keys.kt`) is Phase 1 of `UI_AND_FEATURE_PLAN.md`.
+8. **Markdown is a hand-rolled CommonMark subset** (`ui/md/`), not streamdown:
+   `$…$` math goes through `core/export/MathDelims.kt` and renders as readable
+   Unicode (`ui/md/Tex.kt`), not typeset KaTeX. No syntax highlighting, mermaid,
+   HTML or footnotes. Extending the subset is a test-first change
+   (`MarkdownParseTest`).
 
 
 ## Cross-cutting

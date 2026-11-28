@@ -23,6 +23,7 @@ import ai.learnharness.core.question.questionDataForDock
 import ai.learnharness.core.serial.str
 import ai.learnharness.core.view.LhViewMessage
 import ai.learnharness.core.view.LhViewPart
+import ai.learnharness.ui.md.MarkdownText
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -502,7 +503,7 @@ private fun MessageRow(message: LhViewMessage, speech: SpeechOutput?) {
             ) {
                 for (part in message.parts) {
                     if (part.type == "text" && part.text != null) {
-                        Text(part.text ?: "", style = MaterialTheme.typography.bodyLarge)
+                        MarkdownText(part.text ?: "", style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             }
@@ -557,11 +558,11 @@ private fun PartRow(part: LhViewPart) {
     val accents = LocalHarnessAccents.current
     when {
         part.type == "text" && part.text != null -> {
-            Text(
+            MarkdownText(
                 part.text ?: "",
                 style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Serif),
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(2.dp))
         }
         part.type == "reasoning" && part.text != null -> {
             var open by remember(part.text) { mutableStateOf(false) }
@@ -597,16 +598,7 @@ private fun PartRow(part: LhViewPart) {
             )
         }
         part.type == "image" && part.image != null -> {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(140.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(accents.surface),
-                contentAlignment = Alignment.Center,
-            ) {
-                LhIconView(LhIcon.Layers, size = 26.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            LhImagePart(data = part.image ?: "", mimeType = part.mediaType)
         }
         else -> Unit
     }

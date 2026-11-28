@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 enum class LhIcon {
     Back, Add, Close, Check, ChevronRight, Search, Settings, Sparkle,
     Book, Dumbbell, Graph, Mic, Send, Stop, Trash, Edit, Lock, Palette,
-    Info, Sun, Moon, Auto, More, Home, Layers, Shield, Play, ArrowUp, Refresh,
+    Info, Sun, Moon, Auto, More, Home, Layers, Shield, Play, ArrowUp, Refresh, Copy,
 }
 
 @Composable
@@ -260,6 +260,16 @@ private fun DrawScope.drawIcon(icon: LhIcon, c: Color, u: Float, w: Float) {
         LhIcon.ArrowUp -> {
             line(c, 12f, 19f, 12f, 5.5f, u, w)
             polyline(c, u, w, 6.5f, 11f, 12f, 5.5f, 17.5f, 11f)
+        }
+        LhIcon.Copy -> {
+            drawRoundRect(
+                c,
+                topLeft = Offset(8f * u, 8f * u),
+                size = Size(12f * u, 12f * u),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.5f * u, 2.5f * u),
+                style = Stroke(w),
+            )
+            polyline(c, u, w, 16f, 8f, 16f, 5.5f, 13.5f, 4f, 6f, 4f, 4f, 6f, 4f, 16f)
         }
         LhIcon.Refresh -> {
             drawArc(
