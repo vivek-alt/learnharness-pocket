@@ -4,16 +4,17 @@ Status: **living plan**. Scope: take `:composeApp` from "runnable shell" to a ph
 app that feels designed, covers the desktop reference's feature surface where the
 platform allows it, and is honest about what it cannot do.
 
-Baseline verified before this slice (Gradle 8.11.1 / JDK 21 / SDK 35):
+Baseline verified at the end of the second slice (Gradle 8.11.1 / JDK 21 / SDK 35):
 
 | Command | Result |
 |---|---|
-| `:core:jvmTest` | 975 tests / 90 classes, 0 failures |
-| `:composeApp:assembleDebug` | BUILD SUCCESSFUL |
+| `:core:jvmTest` | 1044 tests / 98 classes, 0 failures (4 skipped) |
+| `:composeApp:assembleDebug` | BUILD SUCCESSFUL · `composeApp-debug.apk`, 75.1 MB |
 | reference clone | `9f15f73e` upstream, v0.7.0 |
 
 Evidence in this document points at real files; everything under *Landed* has run
-through Gradle, everything else is a plan item.
+through Gradle, everything else is a plan item. The slice-by-slice record is
+`§2` (foundation) and `§2.5` (surfaces); `§4` carries the remaining gap.
 
 ---
 
@@ -123,6 +124,36 @@ desktop's "theme declares its mode"; it is recorded in `RECONCILIATION.md`.
 
 ---
 
+## 2.5 Landed in the second slice (feature surfaces)
+
+Everything below compiled into `composeApp-debug.apk` and passed `:core:jvmTest`
+in this session. Each surface is a **controller in `:core`** (pure, unit-tested,
+constructor-injected stores) plus a **stateless screen** in `:composeApp` that
+holds only transient UI state — the pattern the plan asked for.
+
+| Surface | Files | What it does |
+|---|---|---|
+| **Providers & keys** | `core/app/ConnectionsController.kt` (319), `ui/ConnectionsScreen.kt` (649) | All 36 plain-key model providers A–Z plus the six curated tool keys (Deepgram + 5 search engines). Fuzzy add-provider sheet, masked rows, env-owned rows read-only ("from environment" pill, no delete), inline rejection of a bad paste with the shape message, delete behind a confirm, live search-engine line ("live via Tavily" / "add a key"), custom-endpoint card, and an honest subscriptions block (ChatGPT/Claude Code/Copilot/Grok marked unavailable with the reason). |
+| **Models** | `core/app/ModelsController.kt` (525), `ui/ModelsScreen.kt` (640) | Slot tabs Strong/Cheap/Vision, model catalog list with context/cost/vision/reasoning badges, thinking-level chips limited to the levels the chosen model reports, prompt-cache retention chips, clear-slot behind a confirm, the `modelsNotConfigured` banner, six background role overrides in a picker sheet, and a refresh action that degrades to a message offline. |
+| **Prompts** | `core/app/PromptsController.kt` (258), `ui/PromptsScreen.kt` (530) | Every bundled segment grouped Base/Prober/Teacher/Practice/Shared/Side chat with the first line of its default text as the hint, per-segment enable switch (writes a `false` delta, removes the key on re-enable), an editor that shows the read-only default above your override, "use the default" (delete), a composed-prompt preview per agent with copy, and "reset all overrides" behind a counted confirm. |
+| **Graph depth** | `core/app/GraphDepthController.kt` (67), `ui/GraphSettingsScreen.kt` (194) | The extraction chunk budget as a stepper whose floor comes from `EXTRACTION_CHUNK_TOKENS_FLOOR` in core (never hard-coded), with the cost/thoroughness tradeoff spelled out, plus the canvas-render switch. |
+| **Appearance depth** | `core/app/AppearanceController.kt` (578), `ui/AppearanceDepthScreen.kt` (812) | Nine colour overrides on top of the palette (swatch, effective hex, "overridden" marker, live preview card), reset-all; theme export/import as JSON text with a copy button and named validation failures plus delete of imported themes; and the reading surface — transcript-width chips limited to values `isTranscriptMaxWidth` accepts, adaptive questions, code ligatures, serif names, compact list. |
+| **Practice log** | `core/practice/PracticeHistory.kt`, `core/app/PracticeHistoryController.kt`, `ui/PracticeHistory.kt` | A new **Practice** tab. The log is *derived* from transcripts, never stored twice: every clean `problem` pose with its statement/mode/hidden solution, the learner's `practice-thinking` text, and the `conclude` outcome/verdict. Errored poses never appear (the same clean-activation rule the turn pipeline uses), and deleting a session removes its problems with it. |
+| **Error matrix** | `core/app/TurnFailure.kt`, `Chat.kt` | Turn failures are now classified once, in core, into model-refusal / key-refusal / auth / throttle / context / network / abort / unknown, each with a title, a body and the one action that fixes it. The chat renders them as a card between the transcript and the dock, with deep links to Models or Keys, retry where retry can help, and copy-details. **This closed a real hole**: refusals arrive as in-band `AgentEvent.Error` events (the SSE shape), which the old screen discarded. |
+| **Abort confirmation** | `Chat.kt` | Stopping a live turn asks first, with wording that changes for a dock vs the composer. |
+| **Compaction seams** | `Chat.kt` | `data-compaction` / `data-compaction-cut` parts were being projected by `core/view/View.kt` and drawn as empty user bubbles. They now render as divider lines that expand to the summary the tutor kept. |
+| **Session stats** | `core/view/SessionStats.kt`, `Chat.kt` | Tokens, billed responses, cache reads/writes and reasoning, folded from the providers' own usage reports. Cost is deliberately absent: this build has no local pricer, and the sheet says so instead of inventing dollars. |
+| **Dictation in every dock** | `ui/Docks.kt` | A mic on every answer field — question text, "something else", the reasoning field and practice thinking — not just the composer, and the composer no longer double-consumes a transcript while a dock is up. |
+
+Routing: `App.kt` now owns nine settings routes (`Connections`, `Models`,
+`Prompts`, `GraphDepth`, `ColorOverrides`, `ThemeTransfer`, `ReadingLayout`,
+`Providers`, `Appearance`) behind one back stack, and the settings hub, the home
+bar and the chat failure cards all deep-link into them.
+
+Deliberate deviations recorded here rather than silently: nothing above uses a
+WebView, a JS runtime or a network call at render time; every list is read from
+the stores at entry.
+
 ## 3. Design system rules (apply to every new screen)
 
 1. **Thumb-first**: primary action in the bottom third; destructive actions
@@ -149,7 +180,12 @@ desktop's "theme declares its mode"; it is recorded in `RECONCILIATION.md`.
 
 ## 4. Gap inventory (everything missing, by area)
 
-### 4.1 Providers, keys and models — the biggest gap
+### 4.1 Providers, keys and models
+
+**Status after §2.5**: P1, P2, P3, P4 and P9 landed; P5 works only for providers
+whose key is present; P6's editor landed earlier (the endpoint form); P7 stays
+unavailable on purpose and the UI says so; P8 has record-level support (the turn
+gate honours a per-chat model) and lacks only the chat-bar chip.
 
 Current: `ProvidersScreen` edits the **custom OpenAI-compatible endpoint only**
 (`core/app/ProviderConfigController.kt`). The core already supports far more, and
@@ -174,6 +210,10 @@ it can be honest about 33 rows.
 
 ### 4.2 Practice modes
 
+**Status after §2.5**: A1 landed as the Practice tab (§2.5), A6's outcome card
+landed as the status pill on each entry. A2 (flashcard generation), A3 (code
+answers), A4 (drawing answers) and A5 (syntax highlighting) remain.
+
 Current: native practice dock only (thinking-first), plus quiz/explain questions.
 
 | # | Item | Reference | Android approach |
@@ -187,6 +227,11 @@ Current: native practice dock only (thinking-first), plus quiz/explain questions
 
 ### 4.3 Dictation & speech
 
+**Status after §2.5**: D3 landed — the mic is on every answer field, not just the
+composer. D1 (Deepgram streaming) and D2 (Nova-3 language table) remain; the
+on-device recognizer follows the device language, and the UI does not pretend
+there is a per-app choice.
+
 Current: Android `SpeechRecognizer` (`platform/AndroidDictation.kt`), TTS.
 
 | # | Item | Reference | Android approach |
@@ -198,6 +243,10 @@ Current: Android `SpeechRecognizer` (`platform/AndroidDictation.kt`), TTS.
 
 ### 4.4 Search
 
+**Status after §2.5**: S1 and S2 landed — the five engines are key rows and the
+Connections header names the live engine or says to add a key. S3 (citation
+chips in lessons) remains.
+
 Current: **engine logic fully ported and working** (`SearchService` reads keys and
 pins); there is simply no way to enter a key. Fastest parity win in the app.
 
@@ -208,6 +257,8 @@ pins); there is simply no way to enter a key. Fastest parity win in the app.
 | S3 | Web fetch/citation rendering in lessons | citation chips + source sheet |
 
 ### 4.5 Prompt overrides
+
+**Status after §2.5**: O1, O2 and O3 all landed.
 
 Core ports: `core/agent/prompts/Prompts.kt`, `core/prompt/PromptSegments.kt`,
 `data/store/JsonPromptOverrideStore.kt`. Missing: the surface.
@@ -236,6 +287,10 @@ core capability parity, not a JS runtime:
 
 ### 4.7 Chat surface details still missing
 
+**Status after §2.5**: compaction dividers and the stats bar landed. Everything
+else in this list is still open; the folders item can reuse
+`JsonSourceOrganizationStore` as noted.
+
 Reference components with no Android counterpart yet:
 
 - Session **folders**, drag-to-move, folder delete, session search across tree
@@ -259,6 +314,12 @@ Reference components with no Android counterpart yet:
 - **Update banner** — Play handles updates; drop.
 
 ### 4.8 Error handling
+
+**Status after §2.5**: the rows for turn failure, abort, missing model, missing
+key, provider HTTP errors, dictation failure, search unavailable, import failure
+and app lock now have surfaces (the first five through `TurnFailure`). Still
+open: offline banner, job-failure activity dock, one-shot Keystore failure
+notice.
 
 Every one of these is a real state the core already returns:
 
@@ -317,7 +378,7 @@ copy affordances and clickable links), `ui/Images.kt` + Android decoder
 bubbles, question and practice text. `MarkdownParseTest` pins 16 cases.
 Open: syntax highlighting, mermaid, HTML, footnotes.
 
-### Phase 1 — Connections (providers & keys) · ~1 session
+### Phase 1 — Connections (providers & keys) · **landed**
 
 The catalog is **already ported**: `core/service/Keys.kt` carries
 `AUTH_PROVIDER_KEYS` (37 providers) + `AUTH_KEYS` (Deepgram/Tavily/Brave/Exa/
@@ -333,8 +394,14 @@ semantics. This phase is the surface only.
 4. Acceptance: a Tavily key activates search without restart; a provider key
    makes its models appear in the catalog; delete returns the row to "add".
 
+**Shipped**: `ConnectionsController` + `ConnectionsScreen`; the hub, the home
+bar and every key-refusal card deep-link here. `ConnectionsControllerTest`
+pins save/delete/reject/env-shadow/sort behaviour.
+**Open**: subscriptions (P7) stay unavailable on purpose — ChatGPT OAuth and the
+Claude Code CLI have no device equivalent.
 
-### Phase 2 — Models · ~2 sessions
+
+### Phase 2 — Models · **landed**
 
 1. Wire `:data` provider registry into `ModelCatalog` (keyed providers only).
 2. `ui/ModelPickerScreen.kt`: slot tabs (Strong/Cheap/Vision), search, rows with
@@ -346,7 +413,16 @@ semantics. This phase is the surface only.
 6. Acceptance: pick a strong model → new session uses it (assert on the built
    engine); unset → `ModelsNotConfigured` card appears with a tap-through.
 
-### Phase 3 — Appearance completion · ~1 session
+**Shipped**: `ModelsController` + `ModelsScreen` (slots, thinking, cache
+retention, six role overrides, catalog list with cost/context/modality badges,
+refresh). Selection writes the same `models` record the turn gate reads, so a
+pick is live on the next turn — no restart.
+**Open**: per-session model override in the chat bar (P8) — the record field
+(`ChatSettings`) exists and is honoured by the turn gate; only the chip is
+missing. Model-catalog *refresh* is best-effort: with no keyed provider it
+returns an empty list and the screen says so.
+
+### Phase 3 — Appearance completion · **landed except fonts**
 
 1. Per-colour overrides (`AppearanceColorOverrides`) with the 12-field editor,
    live preview, reset-all.
@@ -360,7 +436,16 @@ semantics. This phase is the surface only.
 6. Acceptance: a chosen palette + 3 overrides survives process death; exported
    JSON re-imports identically.
 
-### Phase 4 — Prompts & agent depth · ~1–2 sessions
+**Shipped**: colour overrides (9 slots, live preview, reset-all), theme
+export/import as JSON text with named validation failures and imported-theme
+management, and the reading surface (transcript width, adaptive questions, code
+ligatures, serif names, compact list). `AppearanceControllerTest` round-trips an
+export through `sanitizeThemeFile` and pins the width/hex validators.
+**Open**: font-family picker and a bundled ligature mono font (Q4 below —
+licensing), which is why the ligature switch is stored but the UI says the font
+is not shipped yet.
+
+### Phase 4 — Prompts & agent depth · **landed (except file-access folders)**
 
 1. `ui/PromptsScreen.kt`: sections, switches (`agent.prompts[path]`), segment
    editor reading the packaged default, writing overrides, delete/reset.
@@ -370,7 +455,14 @@ semantics. This phase is the surface only.
 4. Acceptance: toggling a segment changes the built prompt (assert on
    `PromptComposer` output); override text round-trips.
 
-### Phase 5 — Practice & review depth · ~2 sessions
+**Shipped**: `PromptsController` + `PromptsScreen` (sections, switches, editor
+with the read-only default above the override, delete/reset-all, per-agent
+composed preview with copy) and `GraphDepthController` +
+`GraphSettingsScreen` (chunk budget with core's floor, canvas switch).
+**Open**: file-access folders (needs SAF persisted URIs and a policy story) —
+not built, and the settings hub says nothing pretends otherwise.
+
+### Phase 5 — Practice & review depth · **history landed; generation open**
 
 1. Practice history (Room table + list in the Practice flow).
 2. Card generation from graph nodes (native flashcards) + review badges.
@@ -379,7 +471,13 @@ semantics. This phase is the surface only.
 5. Acceptance: finish a practice problem → appears in history with thinking text;
    generated card enters the FSRS queue.
 
-### Phase 6 — Chat completeness · ~3 sessions (splittable)
+**Shipped**: the Practice tab and `PracticeHistory` fold — every clean pose with
+its statement, mode, thinking, verdict and revealed solution, grouped by
+session, plus the Conclude outcome as a status pill. 8 unit tests.
+**Open**: card *generation* from graph nodes (A2), the drawing-pad answer (A4),
+code answers with no execution (A3) and rich-code highlighting (A5).
+
+### Phase 6 — Chat completeness · **3 of 7 landed**
 
 1. Folder tree + drag-to-move + session search (uses `sourceOrganization` store).
 2. Citations: chips in prose, source sheet, "open source".
@@ -389,6 +487,14 @@ semantics. This phase is the surface only.
 6. Steers (queued message while busy) + abort confirmation.
 7. Mermaid: decide (a) skip with a plain-text fallback, or (b) tiny native
    renderer for the subset the plan tool emits. Recommend (a) first.
+
+**Shipped**: compaction seams (tap to read the summary the tutor kept) and the
+session stats sheet (tokens, billed responses, cache reads/writes, reasoning).
+The error card, abort confirmation and dictation-in-docks from §4.8 also landed
+with this slice.
+**Open**: folder tree + drag-to-move, citations (chips + source sheet),
+attachments picker, side thread, queued steers, find-in-session, activity dock.
+Each is a route-sized job on top of stores that already exist.
 
 ### Phase 7 — Plugins (native SPI) · ~3–4 sessions
 
@@ -413,7 +519,7 @@ font-scale 200% pass, dark/light pass per palette, release-size trim
 
 | Layer | What | How |
 |---|---|---|
-| Core | every new controller (keys, models, prompts) | `commonTest` with fakes, mirroring reference tests |
+| Core | every new controller (keys, models, prompts, graph depth, appearance depth) | `commonTest` with in-memory stores: `ConnectionsControllerTest`, `ModelsControllerTest`, `PromptsControllerTest`, `GraphDepthControllerTest`, `AppearanceControllerTest`, `TurnFailureTest`, `PracticeHistoryTest`, `SessionStatsTest` — 48 new tests, 1044 total, 0 failures |
 | Theme | palette derivation (contrast ≥ 4.5 for body text on background/surface), mode flip, override precedence | `PalettesTest` in `composeApp/commonTest` (no Android) |
 | Nav | route stack semantics (push/pop/notification) | extract `NavStack` from `App.kt` into a plain class + tests |
 | UI smoke | home → chat → question → submit, settings → theme change | Compose UI test on an emulator (`androidTest`) |
@@ -428,15 +534,30 @@ Device matrix: Pixel-class 6" (primary), small 5" (text overflow), tablet
 
 ## 7. Sequencing (what to do next, in order)
 
-0. Phase 0 (transcript rendering) — markdown, math, code, images. Nothing else
-   matters until the lesson body reads properly.
-1. Phase 1 (Connections) — unlocks search, dictation keys, every model.
-2. Phase 2 (Models) — turns the app from "one endpoint" into a real harness.
-3. Phase 4 (Prompts/graph depth) — cheap, high leverage, no new platform code.
-4. Phase 5 (Practice) — the identity of the product.
-5. Phase 3 (Appearance completion), Phase 6 (chat depth), Phase 8 (dictation).
-6. Phase 7 (plugins) only with an explicit decision.
-7. Phase 9 before any public release.
+**Done, in this order**: Phase 0 (transcript) → Phase 1 (Connections) →
+Phase 2 (Models) → Phase 4 (Prompts + graph depth) → Phase 3 (Appearance minus
+fonts) → Phase 5's history half → the error/abort/compaction/stats parts of
+Phase 6 and §4.8.
+
+**Remaining, in the order I would take them**:
+
+1. **Chat depth** (Phase 6's open half): folders + session search (the store is
+   ported), citations (chips + source sheet), attachments picker, side thread,
+   queued steers, find-in-session. Highest user-visible value left; no new
+   platform risk.
+2. **Practice generation** (Phase 5's open half): flashcards from graph nodes
+   into the FSRS queue, drawing answers, code answers without execution.
+3. **Dictation streaming** (Phase 8): Deepgram WebSocket + short-lived token
+   minted from the Keystore key, with `SpeechRecognizer` kept as the offline
+   path and the UI naming which one is live.
+4. **Plugins** (Phase 7) — needs the decision in §9 first; do not start without
+   it.
+5. **Hardening** (Phase 9): offline banner, job-failure dock, TalkBack pass,
+   font-scale 200%, and the release trim (`minifyEnabled` + ABI splits; the
+   debug APK is 75 MB, release should land near 20 MB).
+6. **Per-session model chip** (P8) — small, do it whenever the chat bar is next
+   touched.
+7. **Mermaid** — still a decision, still recommend the plain-text fallback.
 
 ---
 
@@ -448,11 +569,25 @@ Device matrix: Pixel-class 6" (primary), small 5" (text overflow), tablet
 - Plugin host: Kotlin SPI instead of JS API v1 (pending decision).
 - Mermaid: plain-text fallback unless a native renderer is approved.
 - Subscriptions: ChatGPT OAuth / Claude Code CLI are unavailable on device.
+- **Theme exchange is JSON text, not a file picker** (`ThemeTransferScreen`):
+  Android has no equivalent of the desktop's `queryLocalFonts`/file dialogs in
+  commonMain, so copy/paste is the honest transport.
+- **Cost is not shown**: `SessionStats` reports tokens and cache only. Pricing a
+  session locally would need a pricer wired into the UI layer, and the record can
+  span model switches — so the sheet points at the provider dashboard instead.
+- **Practice history is derived, not stored** (`core/practice/PracticeHistory.kt`):
+  no practice table exists on Android; the transcript is the ledger.
 
 ## 9. Open decisions (need the user)
 
+None of these block what landed; each blocks a phase.
+
 1. **Plugins**: native Kotlin SPI (recommended) vs embedded JS runtime (parity but
-   heavy: QuickJS + WASM + a sandbox story + Play review risk).
+   heavy: QuickJS + WASM + a sandbox story + Play review risk). **Blocks Phase 7.**
+   Android cannot run the desktop's JS plugin packages without a runtime, and the
+   three core plugin capabilities (flashcards, coding questions, drawing) are
+   cheaper as native features — which is why practice generation is sequenced
+   before plugins.
 2. **Mermaid**: text fallback or invest in a native renderer?
 3. **Search/fetch**: keep BYOK only, or add a proxy for users without keys?
 4. **Fonts**: may the app bundle a licensed mono font for code ligatures?

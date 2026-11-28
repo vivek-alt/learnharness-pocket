@@ -30,14 +30,41 @@ the exact follow-up.
 6. **Launcher icon** is authored as `docs/branding/icon.svg` and mirrored into
    `res/drawable/ic_launcher_foreground.xml` (66dp safe zone) and
    `ic_launcher_monochrome.xml`; keep the three in sync.
-7. **Provider surface is the custom OpenAI-compatible endpoint only** right
-   now; the desktop Keys table (37 providers + 6 tool keys, already present in
-   `core/service/Keys.kt`) is Phase 1 of `UI_AND_FEATURE_PLAN.md`.
+7. **Provider keys are a phone-native table, not the desktop dialog.**
+   `core/app/ConnectionsController.kt` + `ui/ConnectionsScreen.kt` surface the
+   full ported catalog (`core/service/Keys.kt`: 36 plain-key providers + 6
+   curated tool keys) with masked rows, env-owned read-only rows, an
+   add-provider sheet and the search-engine status line. The desktop's
+   subscription connections (ChatGPT OAuth, Claude Code CLI, Copilot, Grok) are
+   **unavailable on device** and the section says so rather than faking a
+   connection.
 8. **Markdown is a hand-rolled CommonMark subset** (`ui/md/`), not streamdown:
    `$…$` math goes through `core/export/MathDelims.kt` and renders as readable
    Unicode (`ui/md/Tex.kt`), not typeset KaTeX. No syntax highlighting, mermaid,
    HTML or footnotes. Extending the subset is a test-first change
    (`MarkdownParseTest`).
+9. **Theme exchange is JSON text, not a file dialog** — `ThemeTransferScreen`
+   copies the exported theme to the clipboard and accepts a pasted one. There is
+   no commonMain file picker; SAF would be a platform-specific addition, and the
+   JSON path keeps the sanitizer (`sanitizeThemeFile`) as the only gate.
+10. **Session cost is not computed.** `core/view/SessionStats.kt` reports tokens,
+    billed responses and cache reads/writes from the providers' own usage. A
+    local dollar figure would need a pricer in the UI layer and is meaningless
+    across model switches inside one record — the stats sheet points at the
+    provider dashboard instead of inventing a number.
+11. **Practice history is derived, never stored** (`core/practice/PracticeHistory.kt`).
+    The desktop keeps practice cards; the port folds the transcript (clean pose →
+    thinking marker → conclude outcome). Deleting a session therefore deletes its
+    practice entries, which is the honest behaviour, and there is no migration
+    to maintain.
+12. **Turn failures are classified in core** (`core/app/TurnFailure.kt`), not in
+    the chat composable: the machine-readable refusals (`isModelsRefusal`,
+    `isProviderKeyRefusal`) are matched first, then provider wording for
+    auth/throttle/context/network. The desktop renders toasts and cards per call
+    site; Android renders one card so the error matrix stays in one place.
+13. **The compaction seam is interactive prose, not a component.** `data-compaction`
+    / `data-compaction-cut` parts render as divider lines that expand to the
+    summary text; the desktop's `compaction-divider.tsx` opens a dialog.
 
 
 ## Cross-cutting
