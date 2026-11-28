@@ -1,5 +1,7 @@
 package ai.learnharness.ui
 
+import ai.learnharness.DictationController
+import ai.learnharness.DictationState
 import ai.learnharness.core.question.AnswerRequest
 import ai.learnharness.core.question.QuestionData
 import ai.learnharness.core.question.QuestionKind
@@ -27,6 +29,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,9 +53,28 @@ fun LhTextField(
     minHeight: Int = 0,
     enabled: Boolean = true,
     singleLine: Boolean = false,
+    /** When set, the field grows a mic: the answer docks are where you talk. */
+    dictation: DictationController? = null,
 ) {
     Column(modifier) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            if (dictation != null && dictation.available) {
+                DictationMic(
+                    dictation = dictation,
+                    enabled = enabled,
+                    onText = { spoken ->
+                        val joined = if (value.isBlank()) spoken else value.trimEnd() + " " + spoken
+                        onValueChange(joined)
+                    },
+                )
+            }
+        }
         Spacer(Modifier.height(6.dp))
         Box(
             Modifier
@@ -81,6 +104,37 @@ fun LhTextField(
 }
 
 /**
+ * The mic shared by every dictating field: start/stop, and hand the final
+ * transcript back exactly once. State is cleared after delivery so the same
+ * result cannot be appended twice by a recomposition.
+ */
+@Composable
+private fun DictationMic(
+    dictation: DictationController,
+    enabled: Boolean,
+    onText: (String) -> Unit,
+) {
+    val state = dictation.state.collectAsState().value
+    val listening = state is DictationState.Listening
+    LaunchedEffect(state) {
+        if (state is DictationState.Result) {
+            val text = state.text.trim()
+            dictation.clear()
+            if (text.isNotEmpty()) onText(text)
+        }
+    }
+    LhIconButton(
+        icon = if (listening) LhIcon.Stop else LhIcon.Mic,
+        onClick = { if (listening) dictation.stop() else dictation.start() },
+        enabled = enabled,
+        size = 30.dp,
+        iconSize = 17.dp,
+        tint = if (listening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        contentDescription = if (listening) "Stop dictation" else "Dictate",
+    )
+}
+
+/**
  * The dock that hosts whatever the teacher is asking. It sits above the
  * composer, never covers the transcript, and every option is a full-width
  * tap target with a letter badge (A/B/C…), matching the desktop's answer
@@ -92,6 +146,7 @@ fun QuestionDock(
     busy: Boolean,
     onSubmit: (AnswerRequest) -> Unit,
     modifier: Modifier = Modifier,
+    dictation: DictationController? = null,
 ) {
     var selected by remember(question.id) { mutableStateOf(emptySet<String>()) }
     var text by remember(question.id) { mutableStateOf("") }
@@ -182,7 +237,14 @@ fun QuestionDock(
                 }
             }
             if (question.kind == QuestionKind.ASK) {
-                LhTextField(other, { other = it }, label = "Something else (optional)", enabled = !busy, singleLine = true)
+                LhTextField(
+                    other,
+                    { other = it },
+                    label = "Something else (optional)",
+                    enabled = !busy,
+                    singleLine = true,
+                    dictation = dictation,
+                )
             }
         }
 
@@ -193,11 +255,19 @@ fun QuestionDock(
                 label = if (question.kind == QuestionKind.EXPLAIN) "Your explanation" else "Your answer",
                 minHeight = 96,
                 enabled = !busy,
+                dictation = dictation,
             )
         }
 
         if (showThinking) {
-            LhTextField(thinking, { thinking = it }, label = "Thinking (optional)", minHeight = 64, enabled = !busy)
+            LhTextField(
+                thinking,
+                { thinking = it },
+                label = "Thinking (optional)",
+                minHeight = 64,
+                enabled = !busy,
+                dictation = dictation,
+            )
         } else {
             Text(
                 "Add your reasoning",
@@ -252,6 +322,7 @@ fun PracticeDock(
     busy: Boolean,
     onSubmit: (String) -> Unit,
     modifier: Modifier = Modifier,
+    dictation: DictationController? = null,
 ) {
     var thinking by remember(statement) { mutableStateOf("") }
     Column(
@@ -284,6 +355,7 @@ fun PracticeDock(
             label = "Your thinking",
             minHeight = 116,
             enabled = !busy,
+            dictation = dictation,
         )
         PrimaryButton(
             text = "Submit thinking",

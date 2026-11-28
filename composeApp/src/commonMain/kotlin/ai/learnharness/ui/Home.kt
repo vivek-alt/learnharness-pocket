@@ -2,9 +2,12 @@ package ai.learnharness.ui
 
 import ai.learnharness.core.app.GraphController
 import ai.learnharness.core.app.HarnessService
+import ai.learnharness.core.app.PracticeHistoryController
+import ai.learnharness.core.app.PracticeHistoryView
 import ai.learnharness.core.app.ReviewController
 import ai.learnharness.core.contracts.ChatKind
 import ai.learnharness.core.contracts.ChatListItem
+import ai.learnharness.core.practice.practiceTotals
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -58,6 +61,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 
 enum class HomeTab(val label: String, val icon: LhIcon) {
     Lessons("Lessons", LhIcon.Book),
+    Practice("Practice", LhIcon.Dumbbell),
     Review("Review", LhIcon.Layers),
     Graph("Graph", LhIcon.Graph),
 }
@@ -75,6 +79,7 @@ fun HomeScreen(
     onOpenProviders: () -> Unit,
     reviewController: ReviewController?,
     graphController: GraphController?,
+    practiceHistory: PracticeHistoryController? = null,
     onCapturePage: (() -> Unit)?,
     onStartTutorial: () -> Unit,
     modifier: Modifier = Modifier,
@@ -82,12 +87,20 @@ fun HomeScreen(
     var tab by remember { mutableStateOf(HomeTab.Lessons) }
     var sessions by remember { mutableStateOf(service.listSessions()) }
     var query by remember { mutableStateOf("") }
+    var practiceView by remember {
+        mutableStateOf(practiceHistory?.read() ?: PracticeHistoryView(emptyList(), practiceTotals(emptyList())))
+    }
     var actionsFor by remember { mutableStateOf<ChatListItem?>(null) }
     var renaming by remember { mutableStateOf<ChatListItem?>(null) }
     var deleting by remember { mutableStateOf<ChatListItem?>(null) }
     val haptics = LocalHapticFeedback.current
 
-    LaunchedEffect(tab) { sessions = service.listSessions() }
+    LaunchedEffect(tab) {
+        sessions = service.listSessions()
+        // Practice history is a fold over the records: re-read it whenever the
+        // shelf is touched, so a problem solved in a lesson shows up here.
+        if (tab == HomeTab.Practice) practiceView = practiceHistory?.read() ?: practiceView
+    }
 
     fun reload() {
         sessions = service.listSessions()
@@ -110,6 +123,7 @@ fun HomeScreen(
                     Text(
                         when (tab) {
                             HomeTab.Lessons -> "Your lessons"
+                            HomeTab.Practice -> "Practice log"
                             HomeTab.Review -> "Review queue"
                             HomeTab.Graph -> "Knowledge graph"
                         },
@@ -137,6 +151,18 @@ fun HomeScreen(
                     onCapturePage = onCapturePage,
                     onStartTutorial = onStartTutorial,
                 )
+                HomeTab.Practice -> if (practiceHistory != null) {
+                    PracticeHistoryList(
+                        view = practiceView,
+                        onOpenChat = onOpenChat,
+                        onStartPractice = { start(ChatKind.PRACTICE) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("Practice history isn't wired in this build.")
+                    }
+                }
                 HomeTab.Review -> if (reviewController != null) {
                     ReviewContent(reviewController)
                 } else {

@@ -5,6 +5,10 @@ import ai.learnharness.DictationState
 import ai.learnharness.SpeechOutput
 import ai.learnharness.core.agent.loop.AgentEvent
 import ai.learnharness.core.app.HarnessService
+import ai.learnharness.core.app.TurnFailure
+import ai.learnharness.core.app.TurnFailureAction
+import ai.learnharness.core.app.TurnFailureKind
+import ai.learnharness.core.app.classifyTurnFailure
 import ai.learnharness.core.contracts.PlanNodeStatus
 import ai.learnharness.core.contracts.PlanTree
 import ai.learnharness.core.contracts.derivedNodeStatus
@@ -12,6 +16,7 @@ import ai.learnharness.core.contracts.derivePlanStatusesLh
 import ai.learnharness.core.input.AnswerInput
 import ai.learnharness.core.input.ChatInput
 import ai.learnharness.core.input.NextInput
+import ai.learnharness.core.input.RetryInput
 import ai.learnharness.core.input.TextInput
 import ai.learnharness.core.input.ThinkingInput
 import ai.learnharness.core.msg.LhMessage
@@ -22,6 +27,7 @@ import ai.learnharness.core.question.pendingQuestionOf
 import ai.learnharness.core.question.questionDataForDock
 import ai.learnharness.core.serial.str
 import ai.learnharness.core.view.LhViewMessage
+import ai.learnharness.core.view.sessionStats
 import ai.learnharness.core.view.LhViewPart
 import ai.learnharness.ui.md.MarkdownText
 import androidx.compose.animation.AnimatedVisibility
@@ -72,6 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.coroutines.launch
 
 private val STARTERS = listOf(
@@ -95,13 +102,17 @@ fun ChatScreen(
     onBack: () -> Unit,
     dictation: DictationController? = null,
     speech: SpeechOutput? = null,
+    onOpenModels: () -> Unit = {},
+    onOpenProviders: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var messages by remember(chatId) { mutableStateOf(service.view(chatId)) }
     var draft by remember(chatId) { mutableStateOf("") }
     var busy by remember(chatId) { mutableStateOf(service.isBusy(chatId)) }
     var showPlan by remember(chatId) { mutableStateOf(false) }
-    var error by remember(chatId) { mutableStateOf<String?>(null) }
+    var failure by remember(chatId) { mutableStateOf<TurnFailure?>(null) }
+    var confirmStop by remember(chatId) { mutableStateOf(false) }
+    var showStats by remember(chatId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val snackbar = remember { SnackbarHostState() }
@@ -118,17 +129,21 @@ fun ChatScreen(
     val submit: (ChatInput) -> Unit = { input ->
         if (!busy) {
             busy = true
-            error = null
+            failure = null
             scope.launch {
                 try {
                     service.send(chatId, input).collect { event ->
                         if (event is AgentEvent.MessageEnd) messages = service.view(chatId)
+                        // Refusals arrive as in-band error events, not thrown
+                        // exceptions (the reference's SSE `error` event): the
+                        // transcript must show them, never swallow them.
+                        if (event is AgentEvent.Error) failure = classifyTurnFailure(event.message)
                         messages = service.view(chatId)
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (failure: Throwable) {
-                    error = failure.message?.takeIf { it.isNotBlank() } ?: "The turn stopped. Try again."
+                } catch (thrown: Throwable) {
+                    failure = classifyTurnFailure(thrown.message)
                 } finally {
                     busy = false
                     messages = service.view(chatId)
@@ -137,19 +152,29 @@ fun ChatScreen(
         }
     }
 
+    // One confirm for the destructive half of the stop button: a turn is not
+    // free to recreate, and a stray thumb on a working lesson should not kill it.
+    val requestStop: () -> Unit = { if (busy) confirmStop = true }
+    val stopNow: () -> Unit = {
+        confirmStop = false
+        service.abort(chatId)
+        busy = false
+        messages = service.view(chatId)
+    }
+
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size - 1)
     }
 
-    LaunchedEffect(error) {
-        error?.let { snackbar.showSnackbar(it) }
-    }
-
     // Dictation result: append the final transcript to whatever is drafted.
+    // While a dock is showing, the dock's own field consumes the transcript
+    // (it is the visible input), so the composer stays out of it.
     LaunchedEffect(dictationState) {
         val result = dictationState
         if (result is DictationState.Result) {
-            draft = if (draft.isBlank()) result.text else draft.trimEnd() + " " + result.text
+            if (dockQuestion == null && practiceProblem == null) {
+                draft = if (draft.isBlank()) result.text else draft.trimEnd() + " " + result.text
+            }
             dictation?.clear()
         }
     }
@@ -174,17 +199,18 @@ fun ChatScreen(
                 },
                 onBack = onBack,
                 actions = {
+                    LhIconButton(
+                        LhIcon.Info,
+                        onClick = { showStats = true },
+                        contentDescription = "Session stats",
+                    )
                     if (planTree?.nodes?.isNotEmpty() == true) {
                         LhIconButton(LhIcon.Layers, onClick = { showPlan = true }, contentDescription = "Plan")
                     }
                     if (busy) {
                         LhIconButton(
                             LhIcon.Stop,
-                            onClick = {
-                                service.abort(chatId)
-                                busy = false
-                                messages = service.view(chatId)
-                            },
+                            onClick = requestStop,
                             tint = MaterialTheme.colorScheme.error,
                             contentDescription = "Stop",
                         )
@@ -230,10 +256,30 @@ fun ChatScreen(
                 }
             }
 
+            // The failure card sits between the transcript and the input so the
+            // reason and its fix are both on screen with the dock that failed.
+            val shownFailure = failure
+            if (shownFailure != null && !busy) {
+                TurnFailureCard(
+                    failure = shownFailure,
+                    onRetry = { submit(RetryInput) },
+                    onOpenModels = {
+                        failure = null
+                        onOpenModels()
+                    },
+                    onOpenProviders = {
+                        failure = null
+                        onOpenProviders()
+                    },
+                    onDismiss = { failure = null },
+                )
+            }
+
             when {
                 dockQuestion != null && pending != null -> QuestionDock(
                     question = dockQuestion,
                     busy = busy,
+                    dictation = dictation,
                     onSubmit = { request ->
                         submit(
                             AnswerInput(
@@ -246,6 +292,7 @@ fun ChatScreen(
                 practiceProblem != null -> PracticeDock(
                     statement = practiceProblem.input.str("statement") ?: "Practice problem",
                     busy = busy,
+                    dictation = dictation,
                     onSubmit = { thinking -> submit(ThinkingInput(practiceProblem.toolCallId, thinking)) },
                 )
                 else -> Composer(
@@ -261,10 +308,7 @@ fun ChatScreen(
                             submit(TextInput(text))
                         }
                     },
-                    onStop = {
-                        service.abort(chatId)
-                        busy = false
-                    },
+                    onStop = requestStop,
                 )
             }
         }
@@ -300,6 +344,65 @@ fun ChatScreen(
             SheetHandle()
             PlanSheetContent(planTree, record?.messages.orEmpty())
             Spacer(Modifier.height(8.dp))
+        }
+    }
+
+    if (showStats) {
+        val stats = remember(messages) { sessionStats(record?.messages.orEmpty()) }
+        LhActionSheet(onDismiss = { showStats = false }) {
+            SheetHandle()
+            Column(Modifier.padding(horizontal = 22.dp)) {
+                Text("This session", style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stats.summary(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(14.dp))
+                StatRow("Messages", stats.messages.toString())
+                StatRow("Billed responses", stats.billedCalls.toString())
+                StatRow("Prompt tokens", stats.inputTokens.toString())
+                StatRow("Output tokens", stats.outputTokens.toString())
+                if (stats.cacheReadTokens > 0) StatRow("Read from cache", stats.cacheReadTokens.toString())
+                if (stats.cacheWriteTokens > 0) StatRow("Written to cache", stats.cacheWriteTokens.toString())
+                if (stats.reasoningTokens > 0) StatRow("Reasoning tokens", stats.reasoningTokens.toString())
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Counts come from the provider's own usage reports. Cost stays on the provider's dashboard — this build doesn't price models locally.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+        }
+    }
+
+    if (confirmStop) {
+        LhActionSheet(onDismiss = { confirmStop = false }) {
+            SheetHandle()
+            Column(Modifier.padding(horizontal = 22.dp)) {
+                Text("Stop this turn?", style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    if (practiceProblem != null || dockQuestion != null) {
+                        "Unanswered questions are kept, so you can come back to them — but the tutor stops where it is."
+                    } else {
+                        "The reply is cut off at the last complete message. Everything written so far is saved."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(18.dp))
+                PrimaryButton("Stop the turn", onClick = stopNow, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                QuietButton(
+                    "Keep going",
+                    onClick = { confirmStop = false },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+            }
         }
     }
 }
@@ -491,6 +594,16 @@ private fun Composer(
 
 @Composable
 private fun MessageRow(message: LhViewMessage, speech: SpeechOutput?) {
+    // Compaction markers project as their own messages; they are seams in the
+    // transcript, not things anyone said, so they never get a user bubble.
+    if (message.parts.any { it.type.startsWith("data-compaction") }) {
+        Column(Modifier.fillMaxWidth()) {
+            for (part in message.parts) {
+                if (part.type.startsWith("data-compaction")) CompactionDivider(part)
+            }
+        }
+        return
+    }
     val isUser = message.role == "user"
     if (isUser) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -604,9 +717,167 @@ private fun PartRow(part: LhViewPart) {
     }
 }
 
+/** One label/value line in the stats sheet. */
+@Composable
+private fun StatRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/**
+ * The compaction seam (`compaction-divider.tsx`).
+ *
+ * The transcript is never truncated on the phone — the full history stays
+ * readable. What changes at this line is the MODEL's context: everything above
+ * it was summarised into the paragraph below. Tapping reveals that summary, so
+ * a learner who sees a sudden change of subject can read why.
+ */
+@Composable
+private fun CompactionDivider(part: LhViewPart) {
+    var open by remember(part.id) { mutableStateOf(false) }
+    val summary = (part.data as? kotlinx.serialization.json.JsonObject)
+        ?.get("content")
+        ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }
+        ?.trim()
+        .orEmpty()
+    val cut = part.type == "data-compaction-cut"
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+            Text(
+                if (cut) "earlier messages summarised" else "context compacted",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(horizontal = 10.dp)
+                    .clickable(enabled = summary.isNotEmpty()) { open = !open },
+            )
+            Box(Modifier.weight(1f).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+        }
+        if (open && summary.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    "What the tutor kept in mind",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    summary,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Serif),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+}
+
 /** Compose-safe read of a nullable controller's dictation state. */
 @Composable
 private fun rememberDictationState(controller: DictationController?): DictationState {
     if (controller == null) return DictationState.Idle
     return controller.state.collectAsState().value
+}
+
+/**
+ * The in-chat error card (§4.8 of the UI plan).
+ *
+ * A turn that refuses is not a crash: it is a sentence about what is missing
+ * and the one screen that fixes it. Configuration refusals get a warm tone and
+ * a deep link; a plain provider failure keeps the retry button and offers the
+ * raw text for a bug report.
+ */
+@Composable
+private fun TurnFailureCard(
+    failure: TurnFailure,
+    onRetry: () -> Unit,
+    onOpenModels: () -> Unit,
+    onOpenProviders: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val accents = LocalHarnessAccents.current
+    val tonal = when (failure.kind) {
+        TurnFailureKind.MODELS_NOT_CONFIGURED,
+        TurnFailureKind.PROVIDER_KEY_MISSING,
+        TurnFailureKind.AUTH,
+        TurnFailureKind.CONTEXT,
+        -> accents.warning
+
+        TurnFailureKind.RATE_LIMIT, TurnFailureKind.NETWORK -> MaterialTheme.colorScheme.primary
+        TurnFailureKind.ABORTED -> MaterialTheme.colorScheme.onSurfaceVariant
+        TurnFailureKind.UNKNOWN -> MaterialTheme.colorScheme.error
+    }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(tonal.copy(alpha = 0.08f))
+            .border(1.dp, tonal.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            LhIconView(LhIcon.Info, size = 18.dp, tint = tonal)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(failure.title, style = MaterialTheme.typography.titleSmall, color = tonal)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    failure.body,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            LhIconButton(
+                LhIcon.Close,
+                onClick = onDismiss,
+                size = 32.dp,
+                iconSize = 16.dp,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                contentDescription = "Dismiss",
+            )
+        }
+        val hasActions = failure.canRetry || failure.action != null || failure.detail != null
+        if (hasActions) {
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                when (failure.action) {
+                    TurnFailureAction.OPEN_MODELS -> PrimaryButton("Open models", onClick = onOpenModels)
+                    TurnFailureAction.OPEN_CONNECTIONS -> PrimaryButton("Open keys", onClick = onOpenProviders)
+                    null -> if (failure.canRetry) PrimaryButton("Retry", onClick = onRetry, icon = LhIcon.Refresh)
+                }
+                if (failure.canRetry && failure.action != null) {
+                    QuietButton("Retry", onClick = onRetry, icon = LhIcon.Refresh)
+                }
+                if (failure.detail != null) {
+                    Text(
+                        "Copy details",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(failure.detail ?: ""))
+                            }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
+    }
 }

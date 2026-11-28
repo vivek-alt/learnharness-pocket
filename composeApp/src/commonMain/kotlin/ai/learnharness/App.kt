@@ -1,17 +1,30 @@
 package ai.learnharness
 
 import ai.learnharness.core.app.AppSettingsView
+import ai.learnharness.core.app.AppearanceController
+import ai.learnharness.core.app.ConnectionsController
+import ai.learnharness.core.app.GraphDepthController
+import ai.learnharness.core.app.ModelsController
+import ai.learnharness.core.app.PromptsController
 import ai.learnharness.core.app.GraphController
 import ai.learnharness.core.app.HarnessService
 import ai.learnharness.core.app.NotesImportController
 import ai.learnharness.core.app.NotesImportRequest
 import ai.learnharness.core.app.NotesImportResult
+import ai.learnharness.core.app.PracticeHistoryController
 import ai.learnharness.core.app.ProviderConfigController
 import ai.learnharness.core.app.ReviewController
 import ai.learnharness.core.app.SettingsController
 import ai.learnharness.ui.AboutScreen
 import ai.learnharness.ui.AgentScreen
 import ai.learnharness.ui.AppearanceScreen
+import ai.learnharness.ui.ColorOverridesScreen
+import ai.learnharness.ui.ConnectionsScreen
+import ai.learnharness.ui.GraphSettingsScreen
+import ai.learnharness.ui.ModelsScreen
+import ai.learnharness.ui.PromptsScreen
+import ai.learnharness.ui.ReadingScreen
+import ai.learnharness.ui.ThemeTransferScreen
 import ai.learnharness.ui.ChatScreen
 import ai.learnharness.ui.HarnessTheme
 import ai.learnharness.ui.HomeScreen
@@ -52,6 +65,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -65,6 +79,13 @@ private sealed interface Route {
     data object Security : Route
     data object About : Route
     data object Providers : Route
+    data object Models : Route
+    data object Connections : Route
+    data object Prompts : Route
+    data object GraphDepth : Route
+    data object ColorOverrides : Route
+    data object ThemeTransfer : Route
+    data object ReadingLayout : Route
 }
 
 /**
@@ -79,9 +100,15 @@ private sealed interface Route {
 fun App(
     service: HarnessService,
     providerConfig: ProviderConfigController? = null,
+    connectionsController: ConnectionsController? = null,
+    modelsController: ModelsController? = null,
+    promptsController: PromptsController? = null,
+    graphDepthController: GraphDepthController? = null,
+    appearanceController: AppearanceController? = null,
     settingsController: SettingsController? = null,
     graphController: GraphController? = null,
     reviewController: ReviewController? = null,
+    practiceHistoryController: PracticeHistoryController? = null,
     dictation: DictationController? = null,
     speech: SpeechOutput? = null,
     appLock: AppLock? = null,
@@ -174,9 +201,10 @@ fun App(
                             service = service,
                             onOpenChat = { push(Route.Chat(it)) },
                             onOpenSettings = { push(Route.Settings) },
-                            onOpenProviders = { push(Route.Providers) },
+                            onOpenProviders = { push(Route.Connections) },
                             reviewController = reviewController,
                             graphController = graphController,
+                            practiceHistory = practiceHistoryController,
                             onCapturePage = onCapturePage,
                             onStartTutorial = { tutorial = true },
                         )
@@ -187,6 +215,8 @@ fun App(
                             onBack = { pop() },
                             dictation = dictation,
                             speech = speech,
+                            onOpenModels = { push(Route.Models) },
+                            onOpenProviders = { push(Route.Connections) },
                         )
 
                         Route.Settings -> if (settingsController != null) {
@@ -197,7 +227,11 @@ fun App(
                                 onBack = { pop() },
                                 onOpenAppearance = { push(Route.Appearance) },
                                 onOpenAgent = { push(Route.Agent) },
+                                onOpenConnections = { push(Route.Connections) },
                                 onOpenProviders = { push(Route.Providers) },
+                                onOpenModels = { push(Route.Models) },
+                                onOpenPrompts = { push(Route.Prompts) },
+                                onOpenGraphDepth = { push(Route.GraphDepth) },
                                 onOpenSecurity = { push(Route.Security) },
                                 onOpenAbout = { push(Route.About) },
                             )
@@ -211,6 +245,9 @@ fun App(
                                 view = settingsView,
                                 onBack = { pop() },
                                 onChange = { settingsEpoch += 1 },
+                                onOpenColorOverrides = { push(Route.ColorOverrides) },
+                                onOpenThemeTransfer = { push(Route.ThemeTransfer) },
+                                onOpenReadingLayout = { push(Route.ReadingLayout) },
                             )
                         } else {
                             MissingSurface("Appearance isn't wired in this build.") { pop() }
@@ -237,7 +274,85 @@ fun App(
                             },
                         )
 
-                        Route.Providers -> ProvidersScreen(providerConfig, onBack = { pop() })
+                        Route.Providers -> ProvidersScreen(
+                            controller = providerConfig,
+                            onBack = { pop() },
+                            onOpenModels = { push(Route.Models) },
+                            onOpenKeys = { push(Route.Connections) },
+                        )
+
+                        Route.Connections -> if (connectionsController != null) {
+                            ConnectionsScreen(
+                                controller = connectionsController,
+                                customEndpointSummary = providerConfig?.read()?.baseUrl
+                                    ?.takeIf { it.isNotBlank() } ?: "Not connected",
+                                onBack = { pop() },
+                                onOpenCustomEndpoint = { push(Route.Providers) },
+                            )
+                        } else {
+                            MissingSurface("Keys aren't wired in this build.") { pop() }
+                        }
+
+                        Route.Models -> if (modelsController != null) {
+                            ModelsScreen(
+                                controller = modelsController,
+                                onBack = { pop() },
+                                onChange = { settingsEpoch += 1 },
+                            )
+                        } else {
+                            MissingSurface("Models aren't wired in this build.") { pop() }
+                        }
+
+                        Route.Prompts -> if (promptsController != null) {
+                            PromptsScreen(
+                                controller = promptsController,
+                                onBack = { pop() },
+                                onChange = { settingsEpoch += 1 },
+                            )
+                        } else {
+                            MissingSurface("Prompts aren't wired in this build.") { pop() }
+                        }
+
+                        Route.GraphDepth -> if (graphDepthController != null) {
+                            GraphSettingsScreen(
+                                controller = graphDepthController,
+                                onBack = { pop() },
+                                onChange = { settingsEpoch += 1 },
+                            )
+                        } else {
+                            MissingSurface("Graph settings aren't wired in this build.") { pop() }
+                        }
+
+                        Route.ColorOverrides -> if (appearanceController != null) {
+                            ColorOverridesScreen(
+                                controller = appearanceController,
+                                dark = MaterialTheme.colorScheme.background.luminance() < 0.5f,
+                                onBack = { pop() },
+                                onChange = { settingsEpoch += 1 },
+                            )
+                        } else {
+                            MissingSurface("Colour overrides aren't wired in this build.") { pop() }
+                        }
+
+                        Route.ThemeTransfer -> if (appearanceController != null) {
+                            ThemeTransferScreen(
+                                controller = appearanceController,
+                                onBack = { pop() },
+                                onChange = { settingsEpoch += 1 },
+                            )
+                        } else {
+                            MissingSurface("Theme import isn't wired in this build.") { pop() }
+                        }
+
+                        Route.ReadingLayout -> if (appearanceController != null) {
+                            ReadingScreen(
+                                controller = appearanceController,
+                                onBack = { pop() },
+                                onChange = { settingsEpoch += 1 },
+                            )
+                        } else {
+                            MissingSurface("Reading layout isn't wired in this build.") { pop() }
+                        }
                     }
                 }
 

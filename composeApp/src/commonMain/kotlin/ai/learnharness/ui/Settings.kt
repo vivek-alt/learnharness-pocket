@@ -53,7 +53,11 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenAgent: () -> Unit,
+    onOpenConnections: () -> Unit,
     onOpenProviders: () -> Unit,
+    onOpenModels: () -> Unit,
+    onOpenPrompts: () -> Unit,
+    onOpenGraphDepth: () -> Unit,
     onOpenSecurity: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
@@ -86,14 +90,46 @@ fun SettingsScreen(
                     onClick = onOpenAgent,
                     trailing = { LhIconView(LhIcon.ChevronRight, size = 15.dp, tint = MaterialTheme.colorScheme.outline) },
                 )
+                RowDivider()
+                LhRow(
+                    "Prompts",
+                    hint = "Switch off segments, rewrite one, preview the composed prompt",
+                    icon = LhIcon.Edit,
+                    onClick = onOpenPrompts,
+                    trailing = { LhIconView(LhIcon.ChevronRight, size = 15.dp, tint = MaterialTheme.colorScheme.outline) },
+                )
+                RowDivider()
+                LhRow(
+                    "Graph depth",
+                    hint = "Extraction budget and the canvas switch",
+                    icon = LhIcon.Graph,
+                    onClick = onOpenGraphDepth,
+                    trailing = { LhIconView(LhIcon.ChevronRight, size = 15.dp, tint = MaterialTheme.colorScheme.outline) },
+                )
             }
 
             SectionLabel("Connections")
             LhCard {
                 LhRow(
-                    "Providers & models",
-                    hint = "Endpoint, API keys, strong / cheap / vision",
+                    "Providers & keys",
+                    hint = "36 model providers, search engines, dictation",
                     icon = LhIcon.Shield,
+                    onClick = onOpenConnections,
+                    trailing = { LhIconView(LhIcon.ChevronRight, size = 15.dp, tint = MaterialTheme.colorScheme.outline) },
+                )
+                RowDivider()
+                LhRow(
+                    "Models",
+                    hint = "Strong / cheap / vision, thinking, background roles",
+                    icon = LhIcon.Sparkle,
+                    onClick = onOpenModels,
+                    trailing = { LhIconView(LhIcon.ChevronRight, size = 15.dp, tint = MaterialTheme.colorScheme.outline) },
+                )
+                RowDivider()
+                LhRow(
+                    "Custom endpoint",
+                    hint = "vLLM, Ollama, LM Studio or any OpenAI-compatible server",
+                    icon = LhIcon.Layers,
                     onClick = onOpenProviders,
                     trailing = { LhIconView(LhIcon.ChevronRight, size = 15.dp, tint = MaterialTheme.colorScheme.outline) },
                 )
@@ -182,6 +218,9 @@ fun AppearanceScreen(
     view: AppSettingsView,
     onBack: () -> Unit,
     onChange: () -> Unit,
+    onOpenColorOverrides: () -> Unit = {},
+    onOpenThemeTransfer: () -> Unit = {},
+    onOpenReadingLayout: () -> Unit = {},
 ) {
     val dark = when (view.themeMode) {
         "dark" -> true
@@ -273,6 +312,33 @@ fun AppearanceScreen(
                     controller.setCompactSessionList(it)
                     onChange()
                 }
+            }
+
+            SectionLabel("Fine tuning")
+            LhCard {
+                LhRow(
+                    "Colour overrides",
+                    hint = "Nine slots on top of the palette, live preview",
+                    icon = LhIcon.Palette,
+                    onClick = onOpenColorOverrides,
+                    trailing = { LhIconView(LhIcon.ChevronRight, size = 15.dp, tint = MaterialTheme.colorScheme.outline) },
+                )
+                RowDivider()
+                LhRow(
+                    "Theme import & export",
+                    hint = "Themes travel as JSON text on Android",
+                    icon = LhIcon.Copy,
+                    onClick = onOpenThemeTransfer,
+                    trailing = { LhIconView(LhIcon.ChevronRight, size = 15.dp, tint = MaterialTheme.colorScheme.outline) },
+                )
+                RowDivider()
+                LhRow(
+                    "Reading layout",
+                    hint = "Transcript width, adaptive questions, ligatures",
+                    icon = LhIcon.Book,
+                    onClick = onOpenReadingLayout,
+                    trailing = { LhIconView(LhIcon.ChevronRight, size = 15.dp, tint = MaterialTheme.colorScheme.outline) },
+                )
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -578,6 +644,8 @@ fun AboutScreen(onBack: () -> Unit, onReplayTutorial: () -> Unit) {
 fun ProvidersScreen(
     controller: ProviderConfigController?,
     onBack: () -> Unit,
+    onOpenModels: () -> Unit = {},
+    onOpenKeys: () -> Unit = {},
 ) {
     var expanded by remember { mutableStateOf(true) }
     val initial = remember { controller?.read() }
@@ -688,35 +756,24 @@ fun ProvidersScreen(
                 }
             }
 
-            SectionLabel("Model roles")
+            SectionLabel("Models")
             LhCard {
                 LhRow(
-                    "Strong",
-                    hint = "Prober + teacher — your main model",
+                    "Strong / cheap / vision",
+                    hint = "Pick the model each tier runs — the custom endpoint appears in that list",
                     icon = LhIcon.Sparkle,
-                    trailing = { LhPill("uses endpoint", tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    onClick = onOpenModels,
+                    trailing = { LhIconView(LhIcon.ChevronRight, size = 15.dp, tint = MaterialTheme.colorScheme.outline) },
                 )
                 RowDivider()
                 LhRow(
-                    "Cheap",
-                    hint = "Research, demos, grading",
-                    icon = LhIcon.Layers,
-                    trailing = { LhPill("inherits strong", tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                )
-                RowDivider()
-                LhRow(
-                    "Vision",
-                    hint = "Figures and PDF reading",
-                    icon = LhIcon.Search,
-                    trailing = { LhPill("inherits strong", tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    "Provider keys",
+                    hint = "OpenAI, Anthropic, OpenRouter and 33 more",
+                    icon = LhIcon.Shield,
+                    onClick = onOpenKeys,
+                    trailing = { LhIconView(LhIcon.ChevronRight, size = 15.dp, tint = MaterialTheme.colorScheme.outline) },
                 )
             }
-            Text(
-                "Per-role model pickers land with the model catalog. Until then every role runs the endpoint above.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
 
             SectionLabel("Subscriptions")
             LhCard {
@@ -746,9 +803,10 @@ fun ProvidersScreen(
                 RowDivider()
                 LhRow(
                     "Web search",
-                    hint = "Tavily / Brave / Exa — add a key on desktop",
+                    hint = "Tavily / Brave / Exa / Firecrawl / Ollama — add a key in Providers & keys",
                     icon = LhIcon.Search,
-                    trailing = { LhPill("not connected", tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    onClick = onOpenKeys,
+                    trailing = { LhIconView(LhIcon.ChevronRight, size = 15.dp, tint = MaterialTheme.colorScheme.outline) },
                 )
             }
             Spacer(Modifier.height(8.dp))

@@ -13,8 +13,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
+import ai.learnharness.core.app.GraphDepthController
 import ai.learnharness.core.app.HarnessRuntime
+import ai.learnharness.core.app.ModelsController
+import ai.learnharness.core.app.PromptsController
+import ai.learnharness.core.app.StoreConnectionsController
 import ai.learnharness.core.app.ReviewController
+import ai.learnharness.core.app.ServicePracticeHistoryController
 import ai.learnharness.core.app.StoreGraphController
 import ai.learnharness.core.app.StoreProviderConfigController
 import ai.learnharness.core.app.StoreSettingsController
@@ -28,6 +33,7 @@ import ai.learnharness.platform.AndroidSpeechOutput
 import ai.learnharness.platform.Notifications
 import ai.learnharness.platform.TurnNotificationObserver
 import ai.learnharness.ui.AndroidUiPrefs
+import ai.learnharness.ui.harnessAppearanceController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -95,9 +101,26 @@ class MainActivity : ComponentActivity() {
                     settingsStore = platform.stores.settings,
                     authStore = platform.stores.auth,
                 ),
+                connectionsController = StoreConnectionsController(
+                    authStore = platform.stores.auth,
+                    customEndpointUrl = {
+                        platform.stores.settings.readSettings()?.customProvider?.baseUrl
+                    },
+                ),
+                modelsController = ModelsController(platform.stores.settings),
+                promptsController = PromptsController(
+                    overrides = platform.stores.prompts,
+                    settingsStore = platform.stores.settings,
+                ),
+                graphDepthController = GraphDepthController(platform.stores.settings),
+                appearanceController = harnessAppearanceController(
+                    settingsStore = platform.stores.settings,
+                    themeStore = platform.stores.themes,
+                ),
                 settingsController = StoreSettingsController(platform.stores.settings),
                 graphController = StoreGraphController(platform.stores.graph),
                 reviewController = reviewController,
+                practiceHistoryController = ServicePracticeHistoryController(runtime.service),
                 dictation = dictation,
                 speech = speech,
                 appLock = appLock,
