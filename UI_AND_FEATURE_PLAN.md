@@ -293,23 +293,38 @@ About. Missing: **Graph advanced** (extraction chunk budget), **Keyboard**
 ## 5. Phases
 
 Each phase is a commit-sized slice with a test story. Estimates assume one focused
-session per phase.
+session per phase. The exhaustive per-capability matrix lives in
+[`FEATURE_GAP_AUDIT.md`](FEATURE_GAP_AUDIT.md).
 
-### Phase 1 — Connections (providers & keys) · ~2 sessions
+### Phase 0 — Transcript rendering · ~2 sessions
 
-1. Port the provider catalog: `core/agent/ProviderCatalog.kt` — id, label,
-   envVar, default base URL, docs link for the 33 pi-ai providers + the curated
-   tool keys. Keep it data-only; tests pin ids/env vars.
-2. `core/app/KeysController.kt`: masked status per env var, save (shape-gated),
-   delete, `isEnvOwned` read-only flag.
-3. `ui/ConnectionsScreen.kt`: grouped rows (Model providers / Search / Dictation
-   / Subscriptions), add-provider sheet with fuzzy search over the catalog,
-   inline paste field, masked value, delete, status chips ("saved", "from
-   environment", "missing").
-4. Search engine row reads `searchStatus()` and explains the live engine.
-5. Acceptance: enter a Tavily key → `searchStatus().available == true` without
-   restart; enter a provider key → catalog lists its models; delete → row returns
-   to "add".
+The lesson body is markdown; today it renders as plain `Text()`.
+
+1. `ui/Markdown.kt`: paragraphs, headings, lists, quotes, emphasis, inline code,
+   fenced code (language label, copy), rules, links.
+2. Math: `core/export/MathDelims.kt` is ported — add inline/display spans with a
+   serif italic fallback for unsupported symbols.
+3. Image parts: decode `LhViewPart.image` (base64) → `Image` with a pinch-zoom
+   sheet; keep a graceful placeholder on decode failure.
+4. Acceptance: the reference's own lesson fixtures render with headings, lists,
+   code and math; a 4k-word lesson scrolls at 60fps.
+
+### Phase 1 — Connections (providers & keys) · ~1 session
+
+The catalog is **already ported**: `core/service/Keys.kt` carries
+`AUTH_PROVIDER_KEYS` (37 providers) + `AUTH_KEYS` (Deepgram/Tavily/Brave/Exa/
+Firecrawl/Ollama) with `keyStatuses()`, `keyValue()`, save/delete and env-shadow
+semantics. This phase is the surface only.
+
+1. `core/app/KeysController.kt`: masked status rows, save (shape-gated), delete,
+   env-owned read-only.
+2. `ui/ConnectionsScreen.kt`: grouped rows (providers / search / dictation /
+   subscriptions), add-provider sheet with fuzzy search, inline paste field,
+   status chips ("saved", "from environment", "missing").
+3. Search engine row reads `searchStatus()` and names the live engine.
+4. Acceptance: a Tavily key activates search without restart; a provider key
+   makes its models appear in the catalog; delete returns the row to "add".
+
 
 ### Phase 2 — Models · ~2 sessions
 
@@ -405,6 +420,8 @@ Device matrix: Pixel-class 6" (primary), small 5" (text overflow), tablet
 
 ## 7. Sequencing (what to do next, in order)
 
+0. Phase 0 (transcript rendering) — markdown, math, code, images. Nothing else
+   matters until the lesson body reads properly.
 1. Phase 1 (Connections) — unlocks search, dictation keys, every model.
 2. Phase 2 (Models) — turns the app from "one endpoint" into a real harness.
 3. Phase 4 (Prompts/graph depth) — cheap, high leverage, no new platform code.

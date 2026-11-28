@@ -64,6 +64,7 @@ Or open the repo in **Android Studio** and run the `composeApp` configuration on
 - [`docs/releasing.md`](docs/releasing.md) — signing, secrets, cutting a release
 - [`docs/porting.md`](docs/porting.md) — porting discipline + full status table
 - [`UI_AND_FEATURE_PLAN.md`](UI_AND_FEATURE_PLAN.md) — UI/UX + feature-parity plan
+- [`FEATURE_GAP_AUDIT.md`](FEATURE_GAP_AUDIT.md) — every capability vs the desktop reference
 - [`ANDROID_PORT_PLAN.md`](ANDROID_PORT_PLAN.md) — the staged port plan
 
 ## Releases
