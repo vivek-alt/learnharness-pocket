@@ -17,7 +17,26 @@ interface StreamingHttpClient {
         jsonBody: String,
         onData: suspend (data: String) -> Unit,
     ): Int
+
+    /**
+     * Same request, but hands back the provider's error body on a non-2xx
+     * response. A refusal without the provider's own words is unactionable
+     * ("returned HTTP 401" tells nobody which key is wrong), and some servers
+     * answer with a plain JSON error document that never looks like SSE.
+     * Platforms that only implement [postSse] get an empty body, not a crash.
+     */
+    suspend fun postSseResult(
+        url: String,
+        headers: Map<String, String>,
+        jsonBody: String,
+        onData: suspend (data: String) -> Unit,
+    ): HttpSseResult = HttpSseResult(
+        status = postSse(url, headers, jsonBody, onData),
+        errorBody = "",
+    )
 }
+
+data class HttpSseResult(val status: Int, val errorBody: String = "")
 
 object Net {
     private var installed: StreamingHttpClient? = null

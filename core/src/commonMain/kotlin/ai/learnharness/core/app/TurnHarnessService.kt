@@ -84,8 +84,21 @@ class TurnHarnessService(
                 }
             }
             is TurnResult.Json -> {
-                send(AgentEvent.Error(result.body.str("error") ?: "Turn refused (${result.status})"))
-                send(AgentEvent.TurnEnd("error"))
+                if (result.status in 200..299) {
+                    // A 2xx JSON body is an ACK (the steer/background path), not
+                    // a refusal. Turning it into an error card told the learner
+                    // "the turn failed" when nothing had.
+                    send(AgentEvent.TurnEnd("end"))
+                } else {
+                    // Never reduce a refusal to a bare status: when the envelope
+                    // has no `error` field, show the body's own words so the card
+                    // names the cause instead of printing a number.
+                    val words = result.body.str("error")
+                        ?: result.body.toString().take(400).takeIf { it.isNotBlank() && it != "{}" }
+                        ?: "Turn refused (${result.status})"
+                    send(AgentEvent.Error(words))
+                    send(AgentEvent.TurnEnd("error"))
+                }
             }
             is TurnResult.Text -> {
                 send(AgentEvent.Error(result.text))

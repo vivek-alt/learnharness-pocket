@@ -8,6 +8,7 @@ import ai.learnharness.core.agent.tools.FsEntry
 import ai.learnharness.core.agent.tools.FsStat
 import ai.learnharness.core.net.HttpGet
 import ai.learnharness.core.net.HttpJsonGet
+import ai.learnharness.core.net.HttpSseResult
 import ai.learnharness.core.net.HttpJsonResponse
 import ai.learnharness.core.net.Net
 import ai.learnharness.core.net.StreamingHttpClient
@@ -133,6 +134,45 @@ class UrlConnectionHttpJsonAndroid : HttpJsonGet {
 }
 
 class UrlConnectionStreamingHttpAndroid : StreamingHttpClient {
+    /**
+     * The refusal path: a non-2xx answer is read WHOLE and handed back, because
+     * providers put the actionable sentence there ("model not found", "invalid
+     * api key") and it never arrives as an SSE `data:` line.
+     */
+    override suspend fun postSseResult(
+        url: String,
+        headers: Map<String, String>,
+        jsonBody: String,
+        onData: suspend (data: String) -> Unit,
+    ): HttpSseResult = withContext(Dispatchers.IO) {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            headers.forEach { (key, value) -> setRequestProperty(key, value) }
+            connectTimeout = 60_000
+            readTimeout = 600_000
+        }
+        try {
+            connection.outputStream.use { it.write(jsonBody.toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            if (status in 200..299) {
+                connection.inputStream?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        if (line.startsWith("data:")) onData(line.removePrefix("data:").trimStart())
+                    }
+                }
+                HttpSseResult(status)
+            } else {
+                val body = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                HttpSseResult(status, body.take(2_000))
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     override suspend fun postSse(
         url: String,
         headers: Map<String, String>,

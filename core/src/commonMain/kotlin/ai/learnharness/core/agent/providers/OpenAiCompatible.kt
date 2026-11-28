@@ -170,15 +170,15 @@ class OpenAiCompatibleProvider(
             }
         }
 
-        val status = try {
-            Net.streaming.postSse(
+        val result = try {
+            Net.streaming.postSseResult(
                 url = url,
                 headers = headers,
                 jsonBody = CoreJson.json.encodeToString(JsonObject.serializer(), body),
             ) { data ->
-                if (data == "[DONE]" || data.isBlank()) return@postSse
+                if (data == "[DONE]" || data.isBlank()) return@postSseResult
                 val chunk = runCatching { CoreJson.json.parseToJsonElement(data) as? JsonObject }.getOrNull()
-                    ?: return@postSse
+                    ?: return@postSseResult
                 val choice = chunk.arr("choices")?.firstOrNull() as? JsonObject
                 val delta = choice?.nested("delta") as? JsonObject
                 // Reasoning first when a delta carries both (the provider's
@@ -236,9 +236,19 @@ class OpenAiCompatibleProvider(
                 cause = error,
             )
         }
-        if (status !in 200..299) {
+        if (result.status !in 200..299) {
+            // The provider's own sentence is the actionable part ("model not
+            // found", "invalid api key"); without it the user only sees a number.
+            val detail = result.errorBody
+                .replace(Regex("\\s+"), " ")
+                .trim()
+                .take(300)
             throw ModelCallError(
-                message = "$providerId provider returned HTTP $status",
+                message = if (detail.isEmpty()) {
+                    "$providerId provider returned HTTP ${result.status}"
+                } else {
+                    "$providerId provider returned HTTP ${result.status}: $detail"
+                },
                 usage = usage,
                 partialText = text.toString(),
                 api = "openai-compatible",
