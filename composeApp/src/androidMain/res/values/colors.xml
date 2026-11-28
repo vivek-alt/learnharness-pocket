@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The icon's page: a near-black aubergine so the pink spark reads warm
+         and the white stem keeps > 12:1 contrast. -->
+    <color name="ic_launcher_background">#17131B</color>
+</resources>

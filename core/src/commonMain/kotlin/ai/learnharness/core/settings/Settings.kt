@@ -664,6 +664,12 @@ data class AppearanceSettings(
      *  mode (dark/light) — the old `mode`/`lightBackground` keys are no
      *  longer read (theme wave, 2026-11-04). */
     val theme: String? = null,
+    /** ANDROID DEVIATION (adaptive palette): "system" | "light" | "dark".
+     *  The reference lets each theme declare its single mode; a phone follows
+     *  the OS day/night switch, so the palette's other side is derived
+     *  tonally (see `ui/Palettes.kt`). Absent = "system". Unknown values fall
+     *  back to "system" on read; the UI never writes an invalid one. */
+    val themeMode: String? = null,
     /** The background override (null = the theme's). Kept at its pre-theme
      *  key so existing records keep their color. */
     val background: String? = null,
@@ -1192,6 +1198,11 @@ private fun sanitizeAppearance(raw: JsonObject): AppearanceSettings {
     // the graph's dead rungs; the next appearance write flushes them.
     val theme = raw["theme"].elementStr()
     if (theme != null && isThemeId(theme)) out = out.copy(theme = theme)
+    // Android deviation: a tri-state mode preference (system/light/dark).
+    val themeMode = raw["themeMode"].elementStr()
+    if (themeMode == "system" || themeMode == "light" || themeMode == "dark") {
+        out = out.copy(themeMode = themeMode)
+    }
     if (raw.containsKey("background")) {
         out = out.copy(background = sanitizeHexOrNull(raw["background"]))
     }

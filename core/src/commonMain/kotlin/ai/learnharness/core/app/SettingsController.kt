@@ -9,6 +9,8 @@ import ai.learnharness.core.settings.PROSE_FONT_MAX
 import ai.learnharness.core.settings.PROSE_FONT_MIN
 import ai.learnharness.core.settings.UserSettings
 import ai.learnharness.core.settings.resolveSettings
+import ai.learnharness.core.theme.isBuiltinThemeId
+import ai.learnharness.core.theme.isThemeId
 
 /** The settings screen's effective view (defaults already resolved). */
 data class AppSettingsView(
@@ -18,6 +20,10 @@ data class AppSettingsView(
     val sessionNameSerif: Boolean,
     /** Effective tool state: absent key = enabled. */
     val tools: Map<String, Boolean>,
+    /** The saved theme id ("" when absent) and the tri-state mode pref. */
+    val themeId: String = "",
+    val themeMode: String = "system",
+    val compactSessionList: Boolean = false,
 )
 
 /**
@@ -32,6 +38,12 @@ interface SettingsController {
     fun setProseFontSize(size: Int)
     fun setSessionNameSerif(serif: Boolean)
 
+    /** Android deviation: adaptive palette choice + day/night preference. */
+    fun setTheme(themeId: String)
+    fun setThemeMode(mode: String)
+
+    fun setCompactSessionList(compact: Boolean)
+
     /** Toggle one writable tool; enabling removes the explicit false delta. */
     fun setToolEnabled(tool: String, enabled: Boolean)
 }
@@ -45,6 +57,9 @@ class StoreSettingsController(private val settingsStore: SettingsStore) : Settin
             proseFontSize = effective.appearance.proseFontSize,
             sessionNameSerif = effective.appearance.sessionNameSerif,
             tools = WRITABLE_TOOL_KEYS.associateWith { tool -> effective.agent.tools[tool] != false },
+            themeId = effective.appearance.theme.orEmpty(),
+            themeMode = effective.appearance.themeMode ?: "system",
+            compactSessionList = effective.appearance.compactSessionList,
         )
     }
 
@@ -72,6 +87,31 @@ class StoreSettingsController(private val settingsStore: SettingsStore) : Settin
     override fun setSessionNameSerif(serif: Boolean) = update { current ->
         current.copy(
             appearance = (current.appearance ?: AppearanceSettings()).copy(sessionNameSerif = serif),
+        )
+    }
+
+    override fun setTheme(themeId: String) = update { current ->
+        val id = themeId.trim()
+        val valid = isThemeId(id) && (isBuiltinThemeId(id) || id.isEmpty())
+        current.copy(
+            appearance = (current.appearance ?: AppearanceSettings())
+                .copy(theme = if (valid && id.isNotEmpty()) id else null),
+        )
+    }
+
+    override fun setThemeMode(mode: String) = update { current ->
+        val clean = when (mode) {
+            "light", "dark", "system" -> mode
+            else -> "system"
+        }
+        current.copy(
+            appearance = (current.appearance ?: AppearanceSettings()).copy(themeMode = clean),
+        )
+    }
+
+    override fun setCompactSessionList(compact: Boolean) = update { current ->
+        current.copy(
+            appearance = (current.appearance ?: AppearanceSettings()).copy(compactSessionList = compact),
         )
     }
 

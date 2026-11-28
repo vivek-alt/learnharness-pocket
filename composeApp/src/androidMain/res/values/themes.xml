@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Minimal no-action-bar theme; Compose owns all UI. -->
-    <style name="Theme.LearnHarness" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Minimal no-action-bar theme; Compose owns all UI. The window colour is
+         the icon's page so the launch frame and the default Ink palette agree
+         (no white flash before the first Compose frame). -->
+    <style name="Theme.LearnHarness" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ic_launcher_background</item>
+    </style>
 </resources>

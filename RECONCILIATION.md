@@ -5,6 +5,36 @@ TS→Kotlin port. **Behavior is the spec** — these are reconciliation tasks fo
 the "fix bugs / builds / tests" phase, not now. Each entry names the file and
 the exact follow-up.
 
+## Android UI deviations (deliberate, 2026-11-28)
+
+1. **`appearance.themeMode`** (`system` | `light` | `dark`) — new optional
+   settings key, sanitized to those three values, absent = `system`. The
+   reference lets each theme declare its single mode; a phone must follow the
+   OS day/night switch. `ui/Palettes.kt` derives the palette's other side
+   tonally (hue preserved, saturation damped on large surfaces, text/accent
+   pushed into contrast bands) instead of shipping a hand-tuned pair. Desktop
+   ignores the key.
+2. **Palettes are authored one-sided.** Bloom / Lavender / Ink / Paper carry a
+   single authored side each; the opposite side is computed by `sideOf()`. The
+   ported desktop presets are used unchanged when their native mode matches and
+   derived when it does not.
+3. **Navigation is a Compose back stack**, not the reference's URL routes /
+   modal-only settings. `App.kt` holds `Route` + depth; `SystemBackHandler`
+   (expect/actual) delegates to `androidx.activity.compose.BackHandler` so the
+   predictive-back gesture pops instead of finishing the activity.
+4. **`ui/Icons.kt` draws a stroke icon set on Canvas** — the app ships no icon
+   artifact and this keeps the silhouette consistent with the serif type
+   system. Replace with a real icon dependency only if one is added.
+5. **First-run tour flag lives in `SharedPreferences`** (`ui/AndroidUiPrefs`,
+   key `onboarding.done`), not in the portable settings record.
+6. **Launcher icon** is authored as `docs/branding/icon.svg` and mirrored into
+   `res/drawable/ic_launcher_foreground.xml` (66dp safe zone) and
+   `ic_launcher_monochrome.xml`; keep the three in sync.
+7. **Provider surface is the custom OpenAI-compatible endpoint only** right
+   now; the desktop Keys table (33 providers + tool keys) is Phase 1 of
+   `UI_AND_FEATURE_PLAN.md`.
+
+
 ## Cross-cutting
 
 1. **`LhMessage : AgentMessage`** (`msg/NativeMessages.kt`) — nested sealed

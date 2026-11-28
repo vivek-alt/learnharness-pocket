@@ -27,6 +27,7 @@ import ai.learnharness.platform.AndroidDictation
 import ai.learnharness.platform.AndroidSpeechOutput
 import ai.learnharness.platform.Notifications
 import ai.learnharness.platform.TurnNotificationObserver
+import ai.learnharness.ui.AndroidUiPrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -101,6 +102,7 @@ class MainActivity : ComponentActivity() {
                 speech = speech,
                 appLock = appLock,
                 initialChatId = pendingChatId.value,
+                uiPrefs = AndroidUiPrefs(this),
             )
         }
     }

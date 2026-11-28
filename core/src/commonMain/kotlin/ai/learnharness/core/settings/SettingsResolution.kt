@@ -59,6 +59,8 @@ data class EffectiveModelSpec(
 @Serializable
 data class EffectiveAppearance(
     val theme: String,
+    /** Android deviation: "system" | "light" | "dark". */
+    val themeMode: String = "system",
     val background: String? = null,
     val colors: AppearanceColorOverrides = AppearanceColorOverrides(),
     val fontFamily: String? = null,
@@ -252,6 +254,7 @@ fun resolveSettings(record: UserSettings?): EffectiveSettings {
         ),
         appearance = EffectiveAppearance(
             theme = appearance?.theme ?: factoryAppearance.theme,
+            themeMode = appearance?.themeMode ?: "system",
             background = appearance?.background ?: factoryAppearance.background,
             colors = appearance?.colors ?: factoryAppearance.colors,
             fontFamily = appearance?.fontFamily ?: factoryAppearance.fontFamily,

@@ -14,6 +14,29 @@ The pure domain layer (`src/core/`) and the Kotlin agent loop are fully ported f
 - `:composeApp:assembleDebug` → **BUILD SUCCESSFUL**
 - Signed release pipeline builds `LearnHarnessCompact-<version>.apk` / `.aab`
 
+## The app
+
+<p align="center"><img src="docs/branding/icon-512.png" width="112" alt="LearnHarness icon"></p>
+
+A phone-first Compose UI on top of that core:
+
+- **Adaptive palette system** — Bloom (pink), Lavender, Ink, Paper plus the ten
+  desktop presets, each with a tonally derived light/dark side and a
+  System / Light / Dark preference.
+- **Predictive back** through a real route stack (the gesture pops a screen
+  instead of minimising the app), 44dp targets, edge-to-edge insets, IME-aware
+  composer.
+- **Home** with lesson search, long-press actions, review queue and graph tabs;
+  **chat** with question/practice docks, plan sheet, read-aloud and turn abort;
+  **settings** hub with appearance, agent/tools, providers, security, about; a
+  three-page first-run tour.
+- A launcher icon drawn from `docs/branding/icon.svg` (adaptive + monochrome).
+
+Remaining UI and feature work is tracked in
+[`UI_AND_FEATURE_PLAN.md`](UI_AND_FEATURE_PLAN.md): providers/keys table, model
+slots, prompt overrides, practice depth, plugins, streamed dictation.
+
+
 Full status table in [`docs/porting.md`](docs/porting.md); known deviations in [`RECONCILIATION.md`](RECONCILIATION.md).
 
 ## Quick start
@@ -40,6 +63,7 @@ Or open the repo in **Android Studio** and run the `composeApp` configuration on
 - [`docs/development.md`](docs/development.md) — toolchain, build, test, IDE, CI
 - [`docs/releasing.md`](docs/releasing.md) — signing, secrets, cutting a release
 - [`docs/porting.md`](docs/porting.md) — porting discipline + full status table
+- [`UI_AND_FEATURE_PLAN.md`](UI_AND_FEATURE_PLAN.md) — UI/UX + feature-parity plan
 - [`ANDROID_PORT_PLAN.md`](ANDROID_PORT_PLAN.md) — the staged port plan
 
 ## Releases
