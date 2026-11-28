@@ -208,11 +208,26 @@ class ModelsController(
     // ── catalog refresh ─────────────────────────────────────────────────────
 
     /**
-     * Re-sync the connection catalogs. Never throws: an offline/failed refresh
-     * returns the honest line instead, and the picker keeps the rows the device
-     * already has.
+     * Refresh the catalog the picker reads. Never throws: an offline/failed
+     * fetch returns the honest line instead, and the picker keeps the rows the
+     * device already has.
+     *
+     * The fetch is the remote model catalog (`CatalogRuntime`, models.dev); the
+     * subscription seams are re-synced after it because their rows are not part
+     * of that document.
      */
     suspend fun refresh(): String {
+        val fetched = ai.learnharness.core.catalog.CatalogRuntime.refresh()
+        if (fetched != null && fetched.ok) {
+            runCatching { refreshConnectionCatalog() }
+            val count = runCatching { catalogSource().size }.getOrDefault(0)
+            return when {
+                count == 0 -> fetched.message
+                count == 1 -> "Catalog refreshed — 1 model available."
+                else -> "Catalog refreshed — $count models available."
+            }
+        }
+        if (fetched != null) return fetched.message
         val failed = runCatching { refreshConnectionCatalog() }.isFailure
         val count = runCatching { catalogSource().size }.getOrDefault(0)
         return refreshStatus(failed = failed, count = count)

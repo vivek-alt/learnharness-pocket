@@ -6,6 +6,9 @@ import ai.learnharness.core.agent.tools.FileSystem
 import ai.learnharness.core.agent.tools.Files
 import ai.learnharness.core.agent.tools.FsEntry
 import ai.learnharness.core.agent.tools.FsStat
+import ai.learnharness.core.net.HttpGet
+import ai.learnharness.core.net.HttpJsonGet
+import ai.learnharness.core.net.HttpJsonResponse
 import ai.learnharness.core.net.Net
 import ai.learnharness.core.net.StreamingHttpClient
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +29,7 @@ object CorePlatformAndroid {
         PromptAssets.segments = PromptLoaderAndroid.load()
         Files.install(JavaFileSystemAndroid())
         Net.install(UrlConnectionStreamingHttpAndroid())
+        HttpGet.install(UrlConnectionHttpJsonAndroid())
     }
 }
 
@@ -100,6 +104,32 @@ class JavaFileSystemAndroid : FileSystem {
 
     override suspend fun realPath(path: String): String =
         withContext(Dispatchers.IO) { Paths.get(path).toRealPath().toString() }
+}
+
+/**
+ * The catalog GET: one bounded request, gzip negotiated, body read whole. Kept
+ * separate from the SSE client because a catalog fetch is not a stream and the
+ * two have opposite timeout shapes.
+ */
+class UrlConnectionHttpJsonAndroid : HttpJsonGet {
+    override suspend fun get(url: String, headers: Map<String, String>): HttpJsonResponse =
+        withContext(Dispatchers.IO) {
+            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                setRequestProperty("Accept", "application/json")
+                headers.forEach { (key, value) -> setRequestProperty(key, value) }
+                connectTimeout = 20_000
+                readTimeout = 90_000
+            }
+            try {
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                HttpJsonResponse(status, body)
+            } finally {
+                connection.disconnect()
+            }
+        }
 }
 
 class UrlConnectionStreamingHttpAndroid : StreamingHttpClient {

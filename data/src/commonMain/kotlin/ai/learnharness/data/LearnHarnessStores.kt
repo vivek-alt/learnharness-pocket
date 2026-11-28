@@ -4,6 +4,7 @@ import ai.learnharness.core.ports.AuthStore
 import ai.learnharness.data.db.LearnHarnessDatabase
 import ai.learnharness.data.filestore.FileStore
 import ai.learnharness.data.store.JsonPromptOverrideStore
+import ai.learnharness.data.store.JsonModelCatalogStore
 import ai.learnharness.data.store.JsonPluginStateStore
 import ai.learnharness.data.store.JsonSettingsStore
 import ai.learnharness.data.store.JsonSourceOrganizationStore
@@ -36,6 +37,8 @@ class LearnHarnessStores(
     val renderSettings = RoomRenderSettingsStore(database)
     /** Plugin enable choices (`plugins-state.json`), one writer, like every store. */
     val pluginState = JsonPluginStateStore(files)
+    /** The cached remote model catalog (`model-catalog.json`). */
+    val modelCatalog = JsonModelCatalogStore(files)
     val reviewStore = RoomReviewStore(database)
 
     val transfer = DesktopTransfer(

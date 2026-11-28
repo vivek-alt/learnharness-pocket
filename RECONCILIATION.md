@@ -76,6 +76,22 @@ the exact follow-up.
     / `data-compaction-cut` parts render as divider lines that expand to the
     summary text; the desktop's `compaction-divider.tsx` opens a dialog.
 
+## Model catalog (fetched, not bundled)
+
+- **pi-ai's catalog has no Android equivalent.** The desktop imports a
+  build-time snapshot of models.dev; the port fetches `models.dev/api.json` at
+  runtime (boot when stale, or on demand), caches the projected slice to
+  `model-catalog.json`, and reads it synchronously afterwards. Consequence: the
+  first Models visit after a fresh install needs one network round-trip, and an
+  offline install shows only the custom endpoint until it can fetch.
+- **Only streamable provider families are offered.** models.dev lists ~330
+  providers; this build has transports for the OpenAI-compatible family and
+  Gemini, so Anthropic Messages / Bedrock / Vertex entries are excluded instead
+  of appearing in the picker and failing at the first token.
+- **Cost and context come from models.dev**, so they can lag a provider's
+  pricing page. The picker labels unknown prices as unknown rather than
+  guessing.
+
 ## Plugins (native SPI, owner decision)
 
 - **Compiled, not downloaded.** Desktop plugins are JavaScript packages (API v1:

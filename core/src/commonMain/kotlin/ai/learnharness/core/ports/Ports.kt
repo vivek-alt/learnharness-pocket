@@ -318,6 +318,37 @@ interface ReviewStore {
     fun deleteCard(nodeId: String): Boolean
 }
 
+// ─── ModelCatalogStore — the cached remote model catalog ────────────────────
+
+/**
+ * The projected remote catalog plus when it was fetched. One file, one writer;
+ * a missing file means "never fetched" (the boot path then fetches), and a
+ * corrupt one reads as empty rather than throwing.
+ */
+interface ModelCatalogStore {
+    fun read(): String?
+
+    fun write(projected: String, fetchedAt: Long)
+
+    /** Epoch millis of the last successful write; 0 when absent. */
+    fun fetchedAt(): Long
+}
+
+/** In-memory catalog store for tests. */
+class InMemoryModelCatalogStore(
+    private var body: String? = null,
+    private var at: Long = 0L,
+) : ModelCatalogStore {
+    override fun read(): String? = body
+
+    override fun write(projected: String, fetchedAt: Long) {
+        body = projected
+        at = fetchedAt
+    }
+
+    override fun fetchedAt(): Long = at
+}
+
 // ─── PluginStateStore — plugin enable choices ───────────────────────────────
 
 /**

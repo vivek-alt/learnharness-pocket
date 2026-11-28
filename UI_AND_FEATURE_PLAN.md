@@ -8,8 +8,8 @@ Baseline verified at the end of the second slice (Gradle 8.11.1 / JDK 21 / SDK 3
 
 | Command | Result |
 |---|---|
-| `:core:jvmTest` | 1056 tests / 99 classes, 0 failures (4 skipped) |
-| `:composeApp:assembleDebug` | BUILD SUCCESSFUL · `composeApp-debug.apk`, 73.8 MB (v0.2.0) |
+| `:core:jvmTest` | 1068 tests / 100 classes, 0 failures (4 skipped) |
+| `:composeApp:assembleDebug` | BUILD SUCCESSFUL · `composeApp-debug.apk`, 73.9 MB (v0.2.1) |
 | reference clone | `9f15f73e` upstream, v0.7.0 |
 
 Evidence in this document points at real files; everything under *Landed* has run
@@ -178,6 +178,45 @@ package links what it wants; handing it a capability would only pretend to
 sandbox it), no DOM/UI mount API (renderers are Compose composables the package
 registers itself), and no external package loading (a `.jar` would be arbitrary
 code with none of the reference's provenance story).
+
+## 2.7 The model catalog is fetched, not bundled (bug fix)
+
+**Symptom reported**: after adding an API key, Models showed no catalog.
+
+**Cause**: the picker federates over the engine registry, and the registry only
+ever contained the ONE custom OpenAI-compatible endpoint — the app had no model
+list for any other provider. The desktop gets its list from pi-ai's build-time
+snapshot of models.dev; Android has no pi-ai, so nothing was ever fetched.
+
+**Fix** (`core/catalog/`):
+- `ModelsDev.kt` — parse+project `https://models.dev/api.json` (one public,
+  unauthenticated GET, ~0.6 MB gzipped). Only providers this build can actually
+  stream are kept: `@ai-sdk/openai-compatible` / `@ai-sdk/openai` /
+  OpenRouter → the ported OpenAI-compatible provider; `@ai-sdk/google` → the
+  ported native Gemini provider. Everything else (Anthropic Messages, Bedrock,
+  Vertex…) is **excluded rather than listed and then failing at the first
+  token**. Provider-id aliases (`fireworks`→`fireworks-ai`,
+  `together`→`togetherai`, `vercel-ai-gateway`→`vercel`, `kimi-coding`, …) and a
+  base-URL fallback table cover the ids that differ and the entries without an
+  `api` field.
+- `ModelCatalogService.kt` — fetch, project, cache, and build `ProviderConnection`s
+  for keyed providers; the on-disk cache is the compact projection (versioned,
+  so an upgrade refetches instead of misreading), and **a failed fetch never
+  clears the cache**.
+- `core/net/HttpJson.kt` + `UrlConnectionHttpJson(Android)` — a bounded GET seam
+  beside the SSE client (a catalog fetch is not a stream).
+- `ports.ModelCatalogStore` / `data/store/JsonModelCatalogStore.kt` —
+  `model-catalog.json` with `fetchedAt`.
+- Wiring: `AndroidPlatform.createRuntime` installs the service and passes a lazy
+  `extraConnections` lambda, so a keyed provider becomes a real provider in the
+  registry — which is what makes `modelCatalog()` return its models. The app
+  start path refreshes when the cache is missing or older than a week; the
+  Models screen's refresh runs the same fetch and reports the result.
+
+Verified: `ModelsDevCatalogTest` (12 tests) pins transport filtering, base-URL
+fallback, cost/context/modality/effort mapping, alias resolution, keyed-only
+connection building, refresh success/failure/cache-version behaviour and the
+staleness policy.
 
 ## 3. Design system rules (apply to every new screen)
 

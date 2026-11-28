@@ -6,6 +6,9 @@ import ai.learnharness.core.agent.tools.FileSystem
 import ai.learnharness.core.agent.tools.Files
 import ai.learnharness.core.agent.tools.FsEntry
 import ai.learnharness.core.agent.tools.FsStat
+import ai.learnharness.core.net.HttpGet
+import ai.learnharness.core.net.HttpJsonGet
+import ai.learnharness.core.net.HttpJsonResponse
 import ai.learnharness.core.net.Net
 import ai.learnharness.core.net.StreamingHttpClient
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +29,7 @@ object CorePlatform {
         PromptAssets.segments = PromptLoader.load()
         Files.install(JavaFileSystem())
         Net.install(UrlConnectionStreamingHttp())
+        HttpGet.install(UrlConnectionHttpJson())
     }
 }
 
@@ -107,7 +111,28 @@ class JavaFileSystem : FileSystem {
         withContext(Dispatchers.IO) { Paths.get(path).toRealPath().toString() }
 }
 
-/** An HttpURLConnection SSE implementation of the streaming seam. */
+/** The catalog GET for the JVM target (tests + desktop-shaped builds). */
+class UrlConnectionHttpJson : HttpJsonGet {
+    override suspend fun get(url: String, headers: Map<String, String>): HttpJsonResponse =
+        withContext(Dispatchers.IO) {
+            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                setRequestProperty("Accept", "application/json")
+                headers.forEach { (key, value) -> setRequestProperty(key, value) }
+                connectTimeout = 20_000
+                readTimeout = 90_000
+            }
+            try {
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                HttpJsonResponse(status, body)
+            } finally {
+                connection.disconnect()
+            }
+        }
+}
+
 class UrlConnectionStreamingHttp : StreamingHttpClient {
     override suspend fun postSse(
         url: String,

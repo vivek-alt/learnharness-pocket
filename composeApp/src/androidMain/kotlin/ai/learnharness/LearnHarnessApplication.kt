@@ -3,6 +3,7 @@ package ai.learnharness
 import android.app.Application
 import ai.learnharness.core.agent.subagents.JobDispatch
 import ai.learnharness.core.app.HarnessRuntime
+import ai.learnharness.core.catalog.CatalogRuntime
 import ai.learnharness.core.service.recoverStaleJobs
 import ai.learnharness.data.platform.AndroidPlatform
 import ai.learnharness.data.platform.createRuntime
@@ -57,6 +58,10 @@ class LearnHarnessApplication : Application() {
 
         scope.launch {
             runtime.boot()
+            // The model catalog is fetched, not bundled: a fresh install (or a
+            // cache older than a week) refetches here, off the main thread, so
+            // the first visit to Models already has the picker populated.
+            withContext(Dispatchers.IO) { CatalogRuntime.refreshIfStale() }
             withContext(Dispatchers.IO) {
                 // Restart recovery: re-enqueue dispatched-but-unfinished jobs.
                 // The core sweep is liveness-gated (a loop running in this
