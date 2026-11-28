@@ -8,8 +8,8 @@ Baseline verified at the end of the second slice (Gradle 8.11.1 / JDK 21 / SDK 3
 
 | Command | Result |
 |---|---|
-| `:core:jvmTest` | 1044 tests / 98 classes, 0 failures (4 skipped) |
-| `:composeApp:assembleDebug` | BUILD SUCCESSFUL · `composeApp-debug.apk`, 75.1 MB |
+| `:core:jvmTest` | 1056 tests / 99 classes, 0 failures (4 skipped) |
+| `:composeApp:assembleDebug` | BUILD SUCCESSFUL · `composeApp-debug.apk`, 73.8 MB (v0.2.0) |
 | reference clone | `9f15f73e` upstream, v0.7.0 |
 
 Evidence in this document points at real files; everything under *Landed* has run
@@ -153,6 +153,31 @@ bar and the chat failure cards all deep-link into them.
 Deliberate deviations recorded here rather than silently: nothing above uses a
 WebView, a JS runtime or a network call at render time; every list is read from
 the stores at entry.
+
+## 2.6 Landed in the third slice (native plugin host)
+
+The desktop's plugin system is JavaScript (API v1: Node backend + browser
+frontend). The owner decided **native Kotlin SPI** for Android; this slice builds
+the host and one real package.
+
+| Piece | What it does |
+|---|---|
+| `core/plugins/spi/PluginSpi.kt` | Manifest (id/name/version/apiVersion), capability types (`PluginProblemType`, `PluginQuestionType`, `PluginGuidance`), `NativePlugin`, `PluginHost` with reserved ids, **package-atomic admission** (a bad manifest, a duplicate id, a colliding tool name or a throwing `capabilities()` refuses the whole package with a named reason), and `PluginRuntime` as the process-wide install point. |
+| `core/plugins/spi/BuiltinPlugins.kt` | Drawing pad is live: a `drawing_problem` practice type with drawing-kind submissions, honest validators (a drawing problem needs a statement and a solution; a submission needs a sketch or a note), observations (`images`, `noteLength` — never a verdict), and practice guidance naming the tool. Flashcards / Coding questions / Rich code blocks are declared and reserved but marked unavailable, so the screen can say so instead of hiding them. |
+| `core/ports/PluginStateStore` + `data/store/JsonPluginStateStore.kt` | The reference's `plugins-state.json`: flat id→enabled map, defensive parse (corrupt file ⇒ everything off), atomic write through `FileStore`. Every package, core included, defaults to **off**. |
+| `core/app/PluginsController.kt` + `ui/PluginsScreen.kt` | List with a switch per package, the contribution line ("1 problem type · prompt guidance" / "not implemented in this build" / "refused: …"), the refusal reason in the error colour, and a preview of the exact prose the package adds. |
+| `TeacherAgent.baseAgentOptions` | Appends enabled guidance to the composed prompt after a `---` separator, so a package's prose is separable and a disabled one leaves no trace. |
+
+Verified: `PluginHostTest` (12 tests) covers default-off, enable→persist→publish,
+reserved-id refusal (and the core package's right to its own id), throwing
+registration, tool-name collisions, duplicate ids, manifest errors, unavailable
+packages, guidance ordering, and the drawing package's validators/observations.
+
+**Deliberately not in the SPI**: no filesystem or network handle (a compiled
+package links what it wants; handing it a capability would only pretend to
+sandbox it), no DOM/UI mount API (renderers are Compose composables the package
+registers itself), and no external package loading (a `.jar` would be arbitrary
+code with none of the reference's provenance story).
 
 ## 3. Design system rules (apply to every new screen)
 
@@ -496,10 +521,27 @@ with this slice.
 attachments picker, side thread, queued steers, find-in-session, activity dock.
 Each is a route-sized job on top of stores that already exist.
 
-### Phase 7 — Plugins (native SPI) · ~3–4 sessions
+### Phase 7 — Plugins (native SPI) · **host + drawing package landed**
 
-Only after the decision in §9. SPI + three core capabilities + settings pages +
-a fixture plugin in `:core` tests.
+**Decision (owner): native Kotlin SPI.** The desktop's JavaScript API v1 is not
+hostable on Android without a runtime the phone app cannot pay for; the SPI keeps
+the host's contract *shape* (identity, enable state, atomic admission, prompt
+contribution) and replaces the runtime with compiled packages.
+
+**Shipped**: `core/plugins/spi/PluginSpi.kt` (manifest, capabilities, problem
+types, guidance, `PluginHost` admission, `PluginRuntime`) +
+`core/plugins/spi/BuiltinPlugins.kt` (Drawing pad live; Flashcards, Coding
+questions and Rich code blocks declared and reserved, marked unavailable) +
+`ports.PluginStateStore` / `data/store/JsonPluginStateStore.kt` (the reference's
+`plugins-state.json`, defaulting every package to off) + `core/app/PluginsController.kt`
++ `ui/PluginsScreen.kt` (a switch per package, the contribution line, refusal
+text, prompt-text preview) + the agent hook in `TeacherAgent.baseAgentOptions`,
+which appends enabled guidance to the composed prompt. 12 tests in `PluginHostTest`.
+
+**Open**: the drawing editor in the practice dock (the submission path already
+carries images; the canvas and the type-aware dock are next), plugin-contributed
+tools reaching the agent's tool list, flashcards generation into the FSRS queue,
+and coding questions.
 
 ### Phase 8 — Dictation & speech streaming · ~1–2 sessions
 
@@ -550,8 +592,8 @@ Phase 6 and §4.8.
 3. **Dictation streaming** (Phase 8): Deepgram WebSocket + short-lived token
    minted from the Keystore key, with `SpeechRecognizer` kept as the offline
    path and the UI naming which one is live.
-4. **Plugins** (Phase 7) — needs the decision in §9 first; do not start without
-   it.
+4. **Plugin features** (Phase 7's remainder) — the drawing dock editor, then
+   flashcards generation, which also finishes Phase 5's open half.
 5. **Hardening** (Phase 9): offline banner, job-failure dock, TalkBack pass,
    font-scale 200%, and the release trim (`minifyEnabled` + ABI splits; the
    debug APK is 75 MB, release should land near 20 MB).
@@ -582,8 +624,9 @@ Phase 6 and §4.8.
 
 None of these block what landed; each blocks a phase.
 
-1. **Plugins**: native Kotlin SPI (recommended) vs embedded JS runtime (parity but
-   heavy: QuickJS + WASM + a sandbox story + Play review risk). **Blocks Phase 7.**
+1. ~~**Plugins**: native Kotlin SPI vs embedded JS runtime.~~ **Decided: native
+   Kotlin SPI**, and the host now exists (Phase 7). The remaining plugin work is
+   feature work, not a decision.
    Android cannot run the desktop's JS plugin packages without a runtime, and the
    three core plugin capabilities (flashcards, coding questions, drawing) are
    cheaper as native features — which is why practice generation is sequenced

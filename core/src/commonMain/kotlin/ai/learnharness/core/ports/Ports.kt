@@ -318,6 +318,31 @@ interface ReviewStore {
     fun deleteCard(nodeId: String): Boolean
 }
 
+// ─── PluginStateStore — plugin enable choices ───────────────────────────────
+
+/**
+ * `plugins-state.json` in the reference: one map of plugin id → enabled.
+ * Absent means the package's default, which for every package (core included)
+ * is DISABLED — the reference's rule, and the only behaviour that cannot
+ * surprise a learner who never opened the plugins screen.
+ */
+interface PluginStateStore {
+    fun read(): Map<String, Boolean>
+
+    fun write(state: Map<String, Boolean>)
+}
+
+/** In-memory state for tests and previews. */
+class InMemoryPluginStateStore(initial: Map<String, Boolean> = emptyMap()) : PluginStateStore {
+    private var state: Map<String, Boolean> = initial.toMap()
+
+    override fun read(): Map<String, Boolean> = state
+
+    override fun write(state: Map<String, Boolean>) {
+        this.state = state.toMap()
+    }
+}
+
 /**
  * Process-local default [ReviewStore] — no persistence. Useful for tests,
  * previews, and the composition root before a Room adapter is wired.

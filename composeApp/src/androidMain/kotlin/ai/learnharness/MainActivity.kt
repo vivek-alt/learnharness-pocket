@@ -17,6 +17,10 @@ import ai.learnharness.core.app.GraphDepthController
 import ai.learnharness.core.app.HarnessRuntime
 import ai.learnharness.core.app.ModelsController
 import ai.learnharness.core.app.PromptsController
+import ai.learnharness.core.app.StorePluginsController
+import ai.learnharness.core.plugins.spi.BuiltinPlugins
+import ai.learnharness.core.plugins.spi.PluginHost
+import ai.learnharness.core.plugins.spi.PluginRuntime
 import ai.learnharness.core.app.StoreConnectionsController
 import ai.learnharness.core.app.ReviewController
 import ai.learnharness.core.app.ServicePracticeHistoryController
@@ -116,6 +120,9 @@ class MainActivity : ComponentActivity() {
                 appearanceController = harnessAppearanceController(
                     settingsStore = platform.stores.settings,
                     themeStore = platform.stores.themes,
+                ),
+                pluginsController = StorePluginsController(
+                    PluginHost(BuiltinPlugins.all(), platform.stores.pluginState).also { PluginRuntime.install(it) },
                 ),
                 settingsController = StoreSettingsController(platform.stores.settings),
                 graphController = StoreGraphController(platform.stores.graph),

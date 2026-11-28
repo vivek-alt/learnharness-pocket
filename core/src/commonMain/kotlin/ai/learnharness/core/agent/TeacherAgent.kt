@@ -27,6 +27,8 @@ import ai.learnharness.core.msg.LhAssistantMessage
 import ai.learnharness.core.msg.LhMessage
 import ai.learnharness.core.msg.LhUsage
 import ai.learnharness.core.msg.PRACTICE_PROBLEM_TOOL
+import ai.learnharness.core.plugins.spi.GuidanceAgent
+import ai.learnharness.core.plugins.spi.PluginRuntime
 import ai.learnharness.core.msg.SEND_TO_USER_TOOL
 import ai.learnharness.core.msg.WireMessage
 import ai.learnharness.core.msg.nativeInputCause
@@ -128,7 +130,23 @@ private fun baseAgentOptions(
     val stopper = makeQuestionStopper(kind)
     val narrationGuard = narrationGuardApplies(kindName, engine.model, opts.tools != null)
     val narrationHooks = if (narrationGuard) makeNarrationGuard() else null
-    val composedPrompt = composeInstructions(kind, opts.promptSwitches)
+    // Plugin guidance is appended, never merged: a package's prose stays a
+    // visually separable block so the Prompts preview can show it verbatim and
+    // a refused/disabled package leaves no trace in the instructions.
+    val pluginGuidance = PluginRuntime.guidanceFor(
+        when (kind) {
+            PromptAgent.PROBER -> GuidanceAgent.PROBER
+            PromptAgent.TEACHER -> GuidanceAgent.TEACHER
+            PromptAgent.PRACTICE -> GuidanceAgent.PRACTICE
+        },
+    )
+    val composedPrompt = buildString {
+        append(composeInstructions(kind, opts.promptSwitches))
+        if (pluginGuidance.isNotBlank()) {
+            append("\n\n---\n\n")
+            append(pluginGuidance)
+        }
+    }
     val builtinPrompt = if (narrationGuard) "$composedPrompt\n\n---\n\n$SEND_TO_USER_DELIVERY_RULE" else composedPrompt
     val builtinTools = buildList {
         addAll(tools)

@@ -5,6 +5,7 @@ import ai.learnharness.core.app.AppearanceController
 import ai.learnharness.core.app.ConnectionsController
 import ai.learnharness.core.app.GraphDepthController
 import ai.learnharness.core.app.ModelsController
+import ai.learnharness.core.app.PluginsController
 import ai.learnharness.core.app.PromptsController
 import ai.learnharness.core.app.GraphController
 import ai.learnharness.core.app.HarnessService
@@ -22,6 +23,7 @@ import ai.learnharness.ui.ColorOverridesScreen
 import ai.learnharness.ui.ConnectionsScreen
 import ai.learnharness.ui.GraphSettingsScreen
 import ai.learnharness.ui.ModelsScreen
+import ai.learnharness.ui.PluginsScreen
 import ai.learnharness.ui.PromptsScreen
 import ai.learnharness.ui.ReadingScreen
 import ai.learnharness.ui.ThemeTransferScreen
@@ -86,6 +88,7 @@ private sealed interface Route {
     data object ColorOverrides : Route
     data object ThemeTransfer : Route
     data object ReadingLayout : Route
+    data object Plugins : Route
 }
 
 /**
@@ -105,6 +108,7 @@ fun App(
     promptsController: PromptsController? = null,
     graphDepthController: GraphDepthController? = null,
     appearanceController: AppearanceController? = null,
+    pluginsController: PluginsController? = null,
     settingsController: SettingsController? = null,
     graphController: GraphController? = null,
     reviewController: ReviewController? = null,
@@ -232,6 +236,7 @@ fun App(
                                 onOpenModels = { push(Route.Models) },
                                 onOpenPrompts = { push(Route.Prompts) },
                                 onOpenGraphDepth = { push(Route.GraphDepth) },
+                                onOpenPlugins = { push(Route.Plugins) },
                                 onOpenSecurity = { push(Route.Security) },
                                 onOpenAbout = { push(Route.About) },
                             )
@@ -321,6 +326,16 @@ fun App(
                             )
                         } else {
                             MissingSurface("Graph settings aren't wired in this build.") { pop() }
+                        }
+
+                        Route.Plugins -> if (pluginsController != null) {
+                            PluginsScreen(
+                                controller = pluginsController,
+                                onBack = { pop() },
+                                onChange = { settingsEpoch += 1 },
+                            )
+                        } else {
+                            MissingSurface("Plugins aren't wired in this build.") { pop() }
                         }
 
                         Route.ColorOverrides -> if (appearanceController != null) {

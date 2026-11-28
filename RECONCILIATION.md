@@ -62,9 +62,49 @@ the exact follow-up.
     `isProviderKeyRefusal`) are matched first, then provider wording for
     auth/throttle/context/network. The desktop renders toasts and cards per call
     site; Android renders one card so the error matrix stays in one place.
+14. **Plugins are a compiled Kotlin SPI, not the desktop's JavaScript API v1**
+    (`core/plugins/spi/`). Owner decision: the JS host needs QuickJS + WASM + a
+    DOM and a Play-review story the phone app cannot pay for. The port keeps the
+    host's contract shape — package identity, enable state defaulting to off,
+    package-atomic admission, prompt contribution, reserved core ids — and
+    replaces the runtime with compiled `NativePlugin` objects. What has no
+    equivalent: external package installation, hot replacement, backend/frontend
+    module split, DOM mount APIs, and the plugin worker pool. Practice-problem
+    types keep the native lifecycle (pose → submissions → `conclude`); plugins
+    contribute validators and observations, never a verdict.
 13. **The compaction seam is interactive prose, not a component.** `data-compaction`
     / `data-compaction-cut` parts render as divider lines that expand to the
     summary text; the desktop's `compaction-divider.tsx` opens a dialog.
+
+## Plugins (native SPI, owner decision)
+
+- **Compiled, not downloaded.** Desktop plugins are JavaScript packages (API v1:
+  Node backend + browser frontend). The phone host loads `NativePlugin` objects
+  compiled into the app: no external installation, no hot replacement, no
+  backend/frontend module split, no DOM mount API, no plugin worker pool.
+- **Same host rules, smaller surface.** Identity validation, enable state in
+  `plugins-state.json` defaulting to off, package-atomic admission (a bad
+  package contributes nothing and reports why), reserved core ids, and prompt
+  contribution all survive the port — they are what keeps a plugin from being
+  able to half-attach to a turn.
+- **Practice keeps the native lifecycle.** A plugin contributes a problem type
+  (tool, validators, finite-JSON observations); the tutor still poses with its
+  tool, the learner still answers in the practice dock, and only `conclude`
+  closes the problem. Validators return readable failures, never a verdict.
+- **No capability objects at all.** A compiled package can link anything it
+  likes, so handing it a filesystem or network handle would only pretend to
+  sandbox it. The SPI exposes data (problem input, submission text, image
+  count) and nothing else.
+14. **Plugins are a compiled Kotlin SPI, not the desktop's JavaScript API v1**
+    (`core/plugins/spi/`). Owner decision: the JS host needs QuickJS + WASM + a
+    DOM and a Play-review story the phone app cannot pay for. The port keeps the
+    host's contract shape — package identity, enable state defaulting to off,
+    package-atomic admission, prompt contribution, reserved core ids — and
+    replaces the runtime with compiled `NativePlugin` objects. What has no
+    equivalent: external package installation, hot replacement, backend/frontend
+    module split, DOM mount APIs, and the plugin worker pool. Practice-problem
+    types keep the native lifecycle (pose → submissions → `conclude`); plugins
+    contribute validators and observations, never a verdict.
 
 
 ## Cross-cutting

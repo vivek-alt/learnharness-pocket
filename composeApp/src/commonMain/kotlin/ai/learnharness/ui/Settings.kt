@@ -58,6 +58,7 @@ fun SettingsScreen(
     onOpenModels: () -> Unit,
     onOpenPrompts: () -> Unit,
     onOpenGraphDepth: () -> Unit,
+    onOpenPlugins: () -> Unit,
     onOpenSecurity: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
@@ -104,6 +105,14 @@ fun SettingsScreen(
                     hint = "Extraction budget and the canvas switch",
                     icon = LhIcon.Graph,
                     onClick = onOpenGraphDepth,
+                    trailing = { LhIconView(LhIcon.ChevronRight, size = 15.dp, tint = MaterialTheme.colorScheme.outline) },
+                )
+                RowDivider()
+                LhRow(
+                    "Plugins",
+                    hint = "Drawing answers, and what each package adds to the prompt",
+                    icon = LhIcon.Layers,
+                    onClick = onOpenPlugins,
                     trailing = { LhIconView(LhIcon.ChevronRight, size = 15.dp, tint = MaterialTheme.colorScheme.outline) },
                 )
             }
