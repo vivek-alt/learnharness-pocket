@@ -2,8 +2,10 @@ package ai.learnharness
 
 import android.app.Application
 import ai.learnharness.core.agent.subagents.JobDispatch
+import ai.learnharness.core.agent.prompts.PromptAssets
 import ai.learnharness.core.app.HarnessRuntime
 import ai.learnharness.core.catalog.CatalogRuntime
+import ai.learnharness.core.platform.CorePlatformAndroid
 import ai.learnharness.core.service.recoverStaleJobs
 import ai.learnharness.data.platform.AndroidPlatform
 import ai.learnharness.data.platform.createRuntime
@@ -46,6 +48,19 @@ class LearnHarnessApplication : Application() {
         // Channels first: a worker can start before any activity exists and its
         // foreground notification would otherwise be dropped.
         Notifications(this).ensureChannels()
+
+        // THE PLATFORM SEAMS, before anything can read them: bundled prompt
+        // assets (the agents' instructions), the java.nio filesystem the file
+        // tools use, the SSE client turns stream through, and the JSON GET the
+        // model catalog fetches with. This used to be dead code — nothing called
+        // it — so the app ran without prompts, without a filesystem seam and
+        // without a catalog fetch. Any component (activity, worker) reaches this
+        // process through here first, which is why it belongs in onCreate.
+        CorePlatformAndroid.install()
+        if (PromptAssets.segments.isEmpty()) {
+            // A wiring bug, never silent: the agents would run instruction-less.
+            println("[LearnHarness] prompt assets failed to load — check resources/prompts in the core module")
+        }
 
         platform = AndroidPlatform(this)
         runtime = platform.createRuntime(scope)

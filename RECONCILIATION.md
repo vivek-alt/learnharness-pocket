@@ -76,6 +76,20 @@ the exact follow-up.
     / `data-compaction-cut` parts render as divider lines that expand to the
     summary text; the desktop's `compaction-divider.tsx` opens a dialog.
 
+## Platform bootstrap (fixed in 0.2.2)
+
+- **`CorePlatformAndroid.install()` is called from `LearnHarnessApplication.onCreate`.** It was
+  written, documented ("call once at startup") and then never called, so on
+  Android the process ran with **no prompt assets, no filesystem seam and no
+  HTTP clients** — the agents were instruction-less and the first catalog fetch
+  reported `HttpJsonGet not installed`. The install now happens before anything
+  can read a seam, and a boot log names the failure if the prompt assets do not
+  load. `CorePlatformInstallTest` pins the JVM half of the same contract
+  (prompts non-empty, `Net`/`HttpGet` installed) so dropping a seam fails in CI.
+- Android-specific: prompt assets are read out of the core module's
+  `resources/prompts` through the classloader; the APK packages them as Java
+  resources, not Android `assets/`.
+
 ## Model catalog (fetched, not bundled)
 
 - **pi-ai's catalog has no Android equivalent.** The desktop imports a

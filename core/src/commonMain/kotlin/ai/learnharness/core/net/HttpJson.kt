@@ -16,12 +16,18 @@ interface HttpJsonGet {
 data class HttpJsonResponse(val status: Int, val body: String)
 
 object HttpGet {
+    private var installed: HttpJsonGet? = null
+
     var client: HttpJsonGet = object : HttpJsonGet {
         override suspend fun get(url: String, headers: Map<String, String>): HttpJsonResponse =
             throw IllegalStateException("HttpJsonGet not installed")
     }
 
+    /** True after the platform bootstrap has installed a real client. */
+    val isInstalled: Boolean get() = installed != null
+
     fun install(client: HttpJsonGet) {
         this.client = client
+        this.installed = client
     }
 }

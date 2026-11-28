@@ -20,6 +20,11 @@ interface StreamingHttpClient {
 }
 
 object Net {
+    private var installed: StreamingHttpClient? = null
+
+    /** True after the platform bootstrap has installed a real SSE client. */
+    val isInstalled: Boolean get() = installed != null
+
     var streaming: StreamingHttpClient = object : StreamingHttpClient {
         override suspend fun postSse(
             url: String,
@@ -31,5 +36,6 @@ object Net {
 
     fun install(client: StreamingHttpClient) {
         streaming = client
+        installed = client
     }
 }
