@@ -8,6 +8,7 @@ import ai.learnharness.core.input.ChatInput
 import ai.learnharness.core.serial.str
 import ai.learnharness.core.service.ChatHandler
 import ai.learnharness.core.service.Stores
+import ai.learnharness.core.service.TurnHandle
 import ai.learnharness.core.service.TurnResult
 import ai.learnharness.core.service.TurnWireEvent
 import ai.learnharness.core.service.runningTurn
@@ -15,6 +16,7 @@ import ai.learnharness.core.view.LhViewMessage
 import ai.learnharness.core.view.projectView
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collect
 
 /**
  * The in-process [HarnessService] over the ported turn composition root.
@@ -68,10 +70,18 @@ class TurnHarnessService(
     /**
      * Run one input event and stream the turn. Cancelling the collector only
      * detaches this view (the turn keeps running); [abort] is the remote kill.
+     *
+     * THE ATTACH RULE (this is why a send used to produce no reply): the ported
+     * handler follows the reference's HTTP contract — it STARTS the turn as a
+     * background object and answers `{ok:true}` with a 200 ack. On the desktop
+     * the client then opens the SSE stream for that chat; here there is no
+     * second request, so `send` must itself reattach to the running turn. A 2xx
+     * JSON ack therefore means "look up `runningTurn(chatId)` and drain it",
+     * not "this turn is over".
      */
     override fun send(chatId: String, input: ChatInput): Flow<AgentEvent> = channelFlow {
-        when (val result = handler.handleTurn(chatId, input)) {
-            is TurnResult.Stream -> result.handle.subscribe().collect { wire ->
+        suspend fun pump(handle: TurnHandle) {
+            handle.subscribe().collect { wire ->
                 when (wire) {
                     is TurnWireEvent.Agent -> send(wire.event)
                     is TurnWireEvent.Error -> {
@@ -83,12 +93,22 @@ class TurnHarnessService(
                     TurnWireEvent.TurnSettled -> Unit
                 }
             }
+        }
+
+        when (val result = handler.handleTurn(chatId, input)) {
+            is TurnResult.Stream -> pump(result.handle)
             is TurnResult.Json -> {
                 if (result.status in 200..299) {
-                    // A 2xx JSON body is an ACK (the steer/background path), not
-                    // a refusal. Turning it into an error card told the learner
-                    // "the turn failed" when nothing had.
-                    send(AgentEvent.TurnEnd("end"))
+                    // The turn started in the background. Attach to it. A fast
+                    // turn can settle before we look, and a steer/background
+                    // input has no turn of its own — both end here, and the UI
+                    // refetches the record either way.
+                    val running = runningTurn(chatId)
+                    if (running != null) {
+                        pump(running)
+                    } else {
+                        send(AgentEvent.TurnEnd("end"))
+                    }
                 } else {
                     // Never reduce a refusal to a bare status: when the envelope
                     // has no `error` field, show the body's own words so the card
@@ -106,6 +126,7 @@ class TurnHarnessService(
             }
         }
     }
+
 
     override fun abort(chatId: String) {
         handler.abort(chatId)

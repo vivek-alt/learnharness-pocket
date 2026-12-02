@@ -113,6 +113,10 @@ fun ChatScreen(
     var failure by remember(chatId) { mutableStateOf<TurnFailure?>(null) }
     var confirmStop by remember(chatId) { mutableStateOf(false) }
     var showStats by remember(chatId) { mutableStateOf(false) }
+    // The model's reply as it streams. The record only gains the message when
+    // the turn persists it, so without this the screen would sit blank until
+    // the whole answer was already written.
+    var live by remember(chatId) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val snackbar = remember { SnackbarHostState() }
@@ -130,14 +134,28 @@ fun ChatScreen(
         if (!busy) {
             busy = true
             failure = null
+            // The handler persists the learner's message write-ahead, so the
+            // transcript can show it before the provider answers anything.
+            messages = service.view(chatId)
+            live = ""
             scope.launch {
                 try {
                     service.send(chatId, input).collect { event ->
-                        if (event is AgentEvent.MessageEnd) messages = service.view(chatId)
-                        // Refusals arrive as in-band error events, not thrown
-                        // exceptions (the reference's SSE `error` event): the
-                        // transcript must show them, never swallow them.
-                        if (event is AgentEvent.Error) failure = classifyTurnFailure(event.message)
+                        when (event) {
+                            is AgentEvent.MessageStart -> live = ""
+                            is AgentEvent.MessageUpdate -> live += event.delta
+                            is AgentEvent.MessageEnd -> {
+                                // The record now holds the message; drop the echo.
+                                live = ""
+                                messages = service.view(chatId)
+                            }
+                            // Refusals arrive as in-band error events, not thrown
+                            // exceptions (the reference's SSE `error` event): the
+                            // transcript must show them, never swallow them.
+                            is AgentEvent.Error -> failure = classifyTurnFailure(event.message)
+                            is AgentEvent.TurnEnd -> live = ""
+                            is AgentEvent.ToolCallStart -> Unit
+                        }
                         messages = service.view(chatId)
                     }
                 } catch (cancelled: CancellationException) {
@@ -159,6 +177,7 @@ fun ChatScreen(
         confirmStop = false
         service.abort(chatId)
         busy = false
+        live = ""
         messages = service.view(chatId)
     }
 
@@ -235,7 +254,10 @@ fun ChatScreen(
                     items(messages, key = { it.id }) { message ->
                         MessageRow(message, speech)
                     }
-                    if (busy) {
+                    if (live.isNotBlank()) {
+                        item("live-assistant") { LiveAssistantRow(live) }
+                    }
+                    if (busy && live.isBlank()) {
                         item("thinking-indicator") {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 PulseBar(58.dp)
@@ -728,6 +750,28 @@ private fun StatRow(label: String, value: String) {
             modifier = Modifier.weight(1f),
         )
         Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/**
+ * The assistant's reply while it is still arriving.
+ *
+ * `AgentEvent.MessageUpdate` carries deltas; the record only gains the message
+ * at `MessageEnd`. Rendering the deltas here is what makes a slow provider feel
+ * like a conversation instead of a frozen screen.
+ */
+@Composable
+private fun LiveAssistantRow(text: String) {
+    Row(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth()) {
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Serif),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(6.dp))
+            PulseBar(44.dp)
+        }
     }
 }
 

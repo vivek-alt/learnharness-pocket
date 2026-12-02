@@ -76,6 +76,21 @@ the exact follow-up.
     / `data-compaction-cut` parts render as divider lines that expand to the
     summary text; the desktop's `compaction-divider.tsx` opens a dialog.
 
+## The turn attach rule (fixed in 0.2.4)
+
+- **The handler is the desktop's HTTP route, not a call.** `ChatHandler.handleTurn`
+  STARTS the turn as a background object and answers `{ok:true}` with a 200 ack;
+  on the desktop the client then opens a second SSE request for that chat. The
+  Android service is in-process and has no second request, so `send` must attach
+  itself: a 2xx JSON result now looks up `runningTurn(chatId)` and drains that
+  handle. Treating the ack as "turn over" is what produced a silent turn — the
+  learner's message persisted, nothing streamed back, and (before 0.2.3) the
+  ack was even rendered as "Turn refused (200)".
+- **`TurnEndToEndTest` is the guard.** It drives `TurnHarnessService.send` with
+  the real ported loop and a scripted `StreamFunction`, asserting deltas,
+  `MessageEnd`, `TurnEnd` and the persisted record — so "no reply" fails in CI
+  instead of on a phone.
+
 ## Platform bootstrap (fixed in 0.2.2)
 
 - **`CorePlatformAndroid.install()` is called from `LearnHarnessApplication.onCreate`.** It was
