@@ -128,6 +128,7 @@ class PiAgent(
                 systemPrompt = systemPrompt,
                 messages = projected,
                 tools = tools,
+                sessionId = sessionId,
             )
             // Context validation / usage tagging. Throws through the failed-response lifecycle.
             prepareRequest?.invoke(PrepareRequestContext(messages.toList(), context))

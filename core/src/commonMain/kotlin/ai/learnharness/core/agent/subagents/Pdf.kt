@@ -633,7 +633,6 @@ private suspend fun streamOnce(
     systemPrompt: String,
     messages: List<AgentMessage>,
     tools: List<AgentTool<*>>,
-    @Suppress("UNUSED_PARAMETER")
     sessionId: String,
     reasoning: ThinkingLevel?,
     cancelled: () -> Boolean,
@@ -651,6 +650,9 @@ private suspend fun streamOnce(
             systemPrompt = systemPrompt,
             messages = toLlmMessages(messages),
             tools = tools,
+            // This run's id is the affinity key the relay sees, so a subagent's
+            // requests stay pinned to one backend instead of scattering.
+            sessionId = sessionId,
         ),
         options = StreamOptions(reasoning = reasoning?.takeIf { it != ThinkingLevel.OFF }),
         onDelta = { },

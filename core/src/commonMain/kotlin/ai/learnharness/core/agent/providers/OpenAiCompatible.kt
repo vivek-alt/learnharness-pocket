@@ -64,6 +64,11 @@ import kotlinx.serialization.json.put
  *
  * This is new code (not a port): the reference delegates provider I/O to
  * pi-ai; the Android port talks HTTP directly through [Net.streaming].
+ *
+ * Relay affinity: an opencode.ai endpoint additionally receives
+ * `x-opencode-session` (the conversation's id, mandatory for that relay) and
+ * the app's own user agent — see [opencodeAffinityHeaders]. A caller-supplied
+ * [extraHeaders] entry still wins over both.
  */
 class OpenAiCompatibleProvider(
     private val baseUrl: String,
@@ -84,6 +89,10 @@ class OpenAiCompatibleProvider(
             put("Content-Type", "application/json")
             put("Accept", "text/event-stream")
             if (!apiKey.isNullOrBlank()) put("Authorization", "Bearer $apiKey")
+            // The OpenCode relay rejects a chat request without its session
+            // header (HTTP 400 missing_session_id), so it rides on every relay
+            // request — conversation-stable when the context names a session.
+            putAll(opencodeAffinityHeaders(providerId, baseUrl, context.sessionId))
             putAll(extraHeaders)
         }
         val text = StringBuilder()

@@ -10,7 +10,7 @@ Built with **Kotlin** and **Compose Multiplatform**. No Node, no WebView: the pu
 
 The pure domain layer (`src/core/`) and the Kotlin agent loop are fully ported from the TypeScript reference, with the ported test suite green:
 
-- **975 tests / 90 classes, 0 failures** (`:core:jvmTest`)
+- **1077 tests / 103 classes, 0 failures** (`:core:jvmTest`)
 - `:composeApp:assembleDebug` → **BUILD SUCCESSFUL**
 - Signed release pipeline builds `LearnHarnessCompact-<version>.apk` / `.aab`
 

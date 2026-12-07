@@ -47,6 +47,13 @@ data class LlmRequestContext(
     val systemPrompt: String,
     val messages: List<WireMessage>,
     val tools: List<AgentTool<*>>,
+    /**
+     * The conversation this request belongs to, when one exists. Transport
+     * identity for providers that pin a conversation to one backend
+     * (the OpenCode relay's mandatory `x-opencode-session`); null for a
+     * handle-less call (subagent scratch requests, tests).
+     */
+    val sessionId: String? = null,
 )
 
 /** Why a subscription dispatch cycle refused to send a request

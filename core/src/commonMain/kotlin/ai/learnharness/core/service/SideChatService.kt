@@ -687,6 +687,9 @@ private suspend fun streamSideAnswer(
                 systemPrompt = instructions,
                 messages = messages,
                 tools = emptyList(),
+                // Side questions belong to the chat they were asked from, so
+                // they share its relay affinity instead of opening a new one.
+                sessionId = chatId,
             ),
             StreamOptions(reasoning = if (engine.level == ThinkingLevel.OFF) null else engine.level),
         ) { delta ->

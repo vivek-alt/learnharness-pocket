@@ -406,6 +406,18 @@ casts (and a local `stringOrNull` helper). `CoverageTest` pins the behavior.
 - `agent/providers/OpenAiCompatible.kt` — OpenAI/OpenRouter/Groq/`opencode-go`/
   custom endpoints. Assembles text deltas + tool-call argument deltas; parses
   `usage`. `reasoning_effort` mapping is approximate (`// VERIFY`).
+- **OpenCode relay affinity (`agent/providers/OpencodeAffinity.kt`) — new
+  code, no reference counterpart.** opencode.ai rejects a chat request without
+  `x-opencode-session` (HTTP 400 `missing_session_id`, "cannot be routed
+  efficiently") and uses the value to pin a conversation to one backend, so
+  the adapter sends it on every relay request: `LlmRequestContext.sessionId`
+  (the chat id, a subagent run id, or a side question's parent chat) when there
+  is one, `oneshot-<uuid>` when there is not — never omitted. Relay requests
+  also carry `User-Agent: learnharness-pocket/1.0` because the relay asks for a
+  real client id rather than an HTTP library's default. Recognised by provider
+  id (`opencode`, `opencode-*`) **and** by host (`opencode.ai`,
+  `*.opencode.ai`), so a custom entry pointed at the relay behaves the same.
+  Every other provider is untouched.
 - `agent/providers/Gemini.kt` — `streamGenerateContent?alt=sse`. Gemini
   tool-result encoding is approximate (`// VERIFY`).
 - `agent/Engines.kt` — `ProviderRegistry` + `EngineFactory.piEngineForSpec`
