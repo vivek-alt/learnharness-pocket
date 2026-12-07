@@ -1,5 +1,19 @@
 # LearnHarness Compact
 
+> ## ⚠️ Archived — the port was unsuccessful and is now abandoned
+>
+> This repository is kept as a record, **not as software to use**.
+>
+> The Android port never reached a usable state: on-device turns are too slow and
+> the app feels unresponsive, where the desktop original is good. The Kotlin code
+> below builds and its ported test suite passes, but parity in tests was never the
+> hard part — what matters is how the thing feels in your hand, and it does not
+> feel right.
+>
+> **Use the desktop app instead: [amosblomqvist/learnharness](https://github.com/amosblomqvist/learnharness).**
+>
+> Development stopped at `v0.2.5`. No further commits, issues, or pull requests.
+
 A native Android port of [LearnHarness](https://github.com/amosblomqvist/learnharness) — an AI *agent harness for learning* that measures what you understand, plans a lesson, teaches it one reasoning step at a time, runs practice, and builds a persistent knowledge graph.
 
 Built with **Kotlin** and **Compose Multiplatform**. No Node, no WebView: the pure domain and agent logic lives in a framework-free `:core` module, with Android persistence (`:data`) and UI (`:composeApp`) layered on top.
@@ -8,7 +22,9 @@ Built with **Kotlin** and **Compose Multiplatform**. No Node, no WebView: the pu
 
 ## Status
 
-The pure domain layer (`src/core/`) and the Kotlin agent loop are fully ported from the TypeScript reference, with the ported test suite green:
+Last state before the port was abandoned (`v0.2.5`): the pure domain layer
+(`src/core/`) and the Kotlin agent loop are fully ported from the TypeScript
+reference, with the ported test suite green —
 
 - **1077 tests / 103 classes, 0 failures** (`:core:jvmTest`)
 - `:composeApp:assembleDebug` → **BUILD SUCCESSFUL**
